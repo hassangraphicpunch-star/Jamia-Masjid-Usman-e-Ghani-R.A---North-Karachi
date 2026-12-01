@@ -38,6 +38,12 @@ import { KarachiWeatherModal } from './components/KarachiWeatherModal';
 import { MosqueChatbot } from './components/MosqueChatbot';
 import { fetchKarachiWeather, KarachiWeatherData, getFallbackKarachiWeather } from './services/weatherService';
 import { initPermanentDarkTheme } from './services/skyThemeService';
+import { usePWA } from './hooks/usePWA';
+import { trackPageView, sendHeartbeat } from './services/analyticsClient';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import { OfflineAndUpdateBanners } from './components/OfflineAndUpdateBanners';
+import { PrivacyConsentBanner } from './components/PrivacyConsentBanner';
+import { EmergencyAlertBanner } from './components/EmergencyAlertBanner';
 
 export default function App() {
   const [language, setLanguage] = useState<Language>('ur');
@@ -76,6 +82,10 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<string>('prayer-times');
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   const [simulatedIqamah, setSimulatedIqamah] = useState<IqamahCountdownState | null>(null);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [hasUnsavedAdminChanges, setHasUnsavedAdminChanges] = useState<boolean>(false);
+
+  const pwa = usePWA();
 
   // Load Prayer Times for selected method and madhab
   const loadTimings = useCallback(
@@ -130,6 +140,28 @@ export default function App() {
   useEffect(() => {
     initPermanentDarkTheme();
   }, []);
+
+  // Track public page views & real-time heartbeat (automatically excludes authenticated Admin sessions)
+  useEffect(() => {
+    const sectionTitles: Record<string, string> = {
+      hero: 'Home - Jamia Masjid Usman-e-Ghani R.A.',
+      'prayer-times': 'Prayer Timings & Timetable',
+      'video-gallery': 'Videos & Live Bayan',
+      announcements: 'Announcements & Notice Board',
+      facilities: 'Facilities & Dar-ul-Quran',
+      'wisdom-tasbih': 'Daily Wisdom & Tasbih',
+      'qibla-location': 'Qibla Direction & Location',
+      donate: 'Mosque Donations & Bank Details',
+    };
+    const path = activeSection === 'hero' ? '/' : `/#${activeSection}`;
+    const title = sectionTitles[activeSection] || 'Jamia Masjid Usman-e-Ghani R.A.';
+    trackPageView(path, title, { isAdminSession: isAdminAuthenticated });
+
+    const hb = setInterval(() => {
+      sendHeartbeat(path, title, isAdminAuthenticated);
+    }, 30000);
+    return () => clearInterval(hb);
+  }, [activeSection, isAdminAuthenticated]);
 
   // Synchronize live admin portal updates across tabs, internal events, and server backend
   useEffect(() => {
@@ -273,9 +305,30 @@ export default function App() {
   return (
     <div
       dir={language === 'ur' ? 'rtl' : 'ltr'}
-      className={`min-h-screen bg-stone-950 text-stone-100 flex flex-col font-sans overflow-x-hidden w-full ${language === 'ur' ? 'dir-rtl' : 'dir-ltr'}`}
+      className={`min-h-screen bg-[#0B1220] text-stone-100 flex flex-col font-sans overflow-x-hidden w-full ${language === 'ur' ? 'dir-rtl' : 'dir-ltr'}`}
     >
-      
+      {/* Offline Status & App Update Available Banners */}
+      <OfflineAndUpdateBanners
+        language={language}
+        isOffline={pwa.isOffline}
+        lastSyncedAt={pwa.lastSyncedAt}
+        updateAvailable={pwa.updateAvailable}
+        hasUnsavedAdminChanges={hasUnsavedAdminChanges}
+        onUpdateNow={() => pwa.applyServiceWorkerUpdate(hasUnsavedAdminChanges)}
+      />
+
+      {/* Website-Wide Emergency Announcement Banner & Push Notification Opt-In */}
+      <EmergencyAlertBanner
+        language={language}
+        pushSupported={pwa.pushSupported}
+        vapidConfigured={pwa.vapidConfigured}
+        isSubscribedPush={pwa.isSubscribedPush}
+        pushBusy={pwa.pushBusy}
+        pushStatusMessage={pwa.pushStatusMessage}
+        onSubscribePush={() => pwa.subscribeToPush(language)}
+        onUnsubscribePush={() => pwa.unsubscribeFromPush(language)}
+      />
+
       {/* Live Floating Azan Banner (Appears when Adhan is actively playing) */}
       <AzanPlayingBanner
         language={language}
@@ -317,6 +370,9 @@ export default function App() {
         onOpenWeatherModal={() => handleOpenWeatherModal('overview')}
         weatherData={weatherData}
         adminSettings={adminSettings}
+        isPWAInstallable={pwa.isInstallable}
+        isPWAInstalled={pwa.isInstalled}
+        onOpenPWAInstall={pwa.triggerInstallPrompt}
       />
 
       {/* Main Content Sections */}
@@ -408,6 +464,13 @@ export default function App() {
             loadTimings(newSettings.calculationMethod, newSettings.madhab);
           }
         }}
+        onAuthSessionChange={setIsAdminAuthenticated}
+        onUnsavedChangesChange={setHasUnsavedAdminChanges}
+        isAppInstalled={pwa.isInstalled}
+        canTriggerInstall={pwa.isInstallable}
+        onTriggerInstall={() => {
+          pwa.triggerInstallPrompt();
+        }}
       />
 
       {/* Azan Voice Player & Post-Azan Dua Modal */}
@@ -477,6 +540,29 @@ export default function App() {
         onOpenMonthlyModal={() => setMonthlyModalOpen(true)}
         onOpenWeatherModal={() => setWeatherModalOpen(true)}
         onOpenRamadanModal={() => setRamadanModalOpen(true)}
+      />
+
+      {/* PWA Install Prompt (Android, Desktop, iOS Safari guided) */}
+      <PWAInstallPrompt
+        language={language}
+        show={pwa.showInstallBanner}
+        isIOS={pwa.isIOS}
+        isInstalled={pwa.isInstalled}
+        hasNativePrompt={pwa.hasNativePrompt}
+        onInstall={pwa.triggerInstallPrompt}
+        onDismiss={pwa.dismissInstallBanner}
+      />
+
+      {/* Privacy-Friendly Analytics Consent Banner */}
+      <PrivacyConsentBanner
+        language={language}
+        onConsentAccepted={() => {
+          trackPageView(
+            activeSection === 'hero' ? '/' : `/#${activeSection}`,
+            'Home - Jamia Masjid Usman-e-Ghani R.A.',
+            { isAdminSession: isAdminAuthenticated }
+          );
+        }}
       />
 
     </div>

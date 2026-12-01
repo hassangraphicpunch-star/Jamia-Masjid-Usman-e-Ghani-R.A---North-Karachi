@@ -1,0 +1,191 @@
+import Database from 'better-sqlite3';
+import path from 'path';
+import fs from 'fs';
+
+const DATA_DIR = path.join(process.cwd(), 'data');
+const DB_PATH = path.join(DATA_DIR, 'masjid_portal.db');
+
+let dbInstance: Database.Database | null = null;
+
+export function getDb(): Database.Database {
+  if (dbInstance) return dbInstance;
+
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+
+  const db = new Database(DB_PATH);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+
+  // Create normalized tables matching supabase/migrations/001_analytics_pwa_emergency.sql
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS visitor_sessions (
+      session_id TEXT PRIMARY KEY,
+      visitor_id TEXT NOT NULL,
+      first_seen_at TEXT NOT NULL,
+      last_activity_at TEXT NOT NULL,
+      last_path TEXT NOT NULL DEFAULT '/',
+      last_page_title TEXT NOT NULL DEFAULT 'Home',
+      pageview_count INTEGER NOT NULL DEFAULT 1,
+      is_returning INTEGER NOT NULL DEFAULT 0,
+      is_admin_excluded INTEGER NOT NULL DEFAULT 0,
+      device_type TEXT NOT NULL DEFAULT 'desktop',
+      os TEXT NOT NULL DEFAULT 'Unknown',
+      browser TEXT NOT NULL DEFAULT 'Unknown',
+      country TEXT NOT NULL DEFAULT 'Unknown',
+      city TEXT NOT NULL DEFAULT 'Unknown'
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_visitor_sessions_last_activity
+      ON visitor_sessions (last_activity_at);
+    CREATE INDEX IF NOT EXISTS idx_visitor_sessions_visitor_id
+      ON visitor_sessions (visitor_id);
+
+    CREATE TABLE IF NOT EXISTS visitor_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id TEXT NOT NULL,
+      visitor_id TEXT NOT NULL,
+      event_type TEXT NOT NULL DEFAULT 'pageview',
+      path TEXT NOT NULL DEFAULT '/',
+      page_title TEXT NOT NULL DEFAULT 'Home',
+      referrer TEXT DEFAULT '',
+      device_type TEXT NOT NULL DEFAULT 'desktop',
+      os TEXT NOT NULL DEFAULT 'Unknown',
+      browser TEXT NOT NULL DEFAULT 'Unknown',
+      country TEXT NOT NULL DEFAULT 'Unknown',
+      city TEXT NOT NULL DEFAULT 'Unknown',
+      is_admin_excluded INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (session_id) REFERENCES visitor_sessions(session_id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_visitor_events_created_at
+      ON visitor_events (created_at);
+    CREATE INDEX IF NOT EXISTS idx_visitor_events_type_path
+      ON visitor_events (event_type, path);
+    CREATE INDEX IF NOT EXISTS idx_visitor_events_session
+      ON visitor_events (session_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      endpoint TEXT UNIQUE NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_agent TEXT DEFAULT '',
+      device_type TEXT DEFAULT 'unknown',
+      browser TEXT DEFAULT 'unknown',
+      language TEXT DEFAULT 'ur',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      last_used_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_push_subscriptions_active
+      ON push_subscriptions (active);
+
+    CREATE TABLE IF NOT EXISTS emergency_announcements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Important Masjid Notice',
+      priority TEXT NOT NULL DEFAULT 'High' CHECK (priority IN ('Critical', 'High', 'Normal')),
+      language TEXT NOT NULL DEFAULT 'both' CHECK (language IN ('ur', 'en', 'both')),
+      status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'scheduled', 'published', 'expired', 'deactivated')),
+      send_push INTEGER NOT NULL DEFAULT 1,
+      banner_only INTEGER NOT NULL DEFAULT 0,
+      starts_at TEXT NOT NULL,
+      expires_at TEXT,
+      push_dispatched_at TEXT,
+      push_sent_count INTEGER NOT NULL DEFAULT 0,
+      push_failed_count INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT NOT NULL DEFAULT 'Masjid Administration',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_emergency_status_dates
+      ON emergency_announcements (status, starts_at, expires_at);
+
+    CREATE TABLE IF NOT EXISTS notification_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      announcement_id INTEGER NOT NULL,
+      trigger_type TEXT NOT NULL DEFAULT 'publish',
+      total_subscribers INTEGER NOT NULL DEFAULT 0,
+      delivered_count INTEGER NOT NULL DEFAULT 0,
+      failed_count INTEGER NOT NULL DEFAULT 0,
+      expired_removed_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'completed',
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (announcement_id) REFERENCES emergency_announcements(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_notification_logs_announcement
+      ON notification_logs (announcement_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS analytics_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      tracking_enabled INTEGER NOT NULL DEFAULT 1,
+      consent_banner_enabled INTEGER NOT NULL DEFAULT 1,
+      exclude_admin_traffic INTEGER NOT NULL DEFAULT 1,
+      retention_days INTEGER NOT NULL DEFAULT 180,
+      offline_cache_prayer_times INTEGER NOT NULL DEFAULT 1,
+      offline_cache_announcements INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_credentials (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      passcode_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+
+  const existingSettings = db
+    .prepare('SELECT id FROM analytics_settings WHERE id = 1')
+    .get();
+  if (!existingSettings) {
+    db.prepare(
+      `INSERT INTO analytics_settings (
+        id, tracking_enabled, consent_banner_enabled, exclude_admin_traffic,
+        retention_days, offline_cache_prayer_times, offline_cache_announcements, updated_at
+      ) VALUES (1, 1, 1, 1, 180, 1, 1, ?)`
+    ).run(new Date().toISOString());
+  }
+
+  dbInstance = db;
+  return db;
+}
+
+export interface AnalyticsSettingsRow {
+  id: number;
+  tracking_enabled: number;
+  consent_banner_enabled: number;
+  exclude_admin_traffic: number;
+  retention_days: number;
+  offline_cache_prayer_times: number;
+  offline_cache_announcements: number;
+  updated_at: string;
+}
+
+export function getAnalyticsSettings(): AnalyticsSettingsRow {
+  const db = getDb();
+  return db
+    .prepare('SELECT * FROM analytics_settings WHERE id = 1')
+    .get() as AnalyticsSettingsRow;
+}
+
+export function pruneOldAnalytics(): void {
+  try {
+    const db = getDb();
+    const settings = getAnalyticsSettings();
+    const days = Math.max(7, Math.min(3650, settings?.retention_days || 180));
+    const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+    db.prepare('DELETE FROM visitor_events WHERE created_at < ?').run(cutoff);
+    db.prepare('DELETE FROM visitor_sessions WHERE last_activity_at < ?').run(cutoff);
+  } catch (err) {
+    console.warn('[DB] Retention cleanup error:', err);
+  }
+}

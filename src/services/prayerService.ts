@@ -545,7 +545,7 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
 // Publish settings permanently to the server for all users & devices
 export async function publishAdminSettingsPermanently(
   settings: AdminPrayerSettings,
-  pin: string = 'Pak123@#'
+  authToken?: string | null
 ): Promise<{ success: boolean; settings?: AdminPrayerSettings; message?: string }> {
   const updatedSettings: AdminPrayerSettings = {
     ...settings,
@@ -553,18 +553,21 @@ export async function publishAdminSettingsPermanently(
   };
 
   // 1. Immediately save to local storage & broadcast to current client
-  saveAdminSettings(updatedSettings);
+  saveAdminSettings(updatedSettings, authToken);
 
   // 2. Send to backend server for permanent cloud storage across all visitors
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
     const res = await fetch('/api/admin-settings', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({
         settings: updatedSettings,
-        pin,
       }),
     });
 
@@ -579,9 +582,9 @@ export async function publishAdminSettingsPermanently(
       const errorData = await res.json().catch(() => ({}));
       console.warn('[PrayerService] Server responded with error:', errorData);
       return {
-        success: true, // Still saved locally
+        success: false,
         settings: updatedSettings,
-        message: 'Saved locally. (Server sync completed with local cache)',
+        message: errorData.error || 'Server authorization failed while publishing.',
       };
     }
   } catch (err) {
@@ -594,32 +597,32 @@ export async function publishAdminSettingsPermanently(
   }
 }
 
-// Save settings to browser storage, broadcast live event, and asynchronously sync to server
-export function saveAdminSettings(settings: AdminPrayerSettings): void {
+// Save settings to browser storage, broadcast live event, and optionally sync to server
+export function saveAdminSettings(
+  settings: AdminPrayerSettings,
+  authToken?: string | null
+): void {
   try {
     const updatedSettings: AdminPrayerSettings = {
       ...settings,
       lastSavedTimestamp: new Date().toISOString(),
     };
     const serialized = JSON.stringify(updatedSettings);
-    
-    // Save to primary storage
+
     localStorage.setItem(STORAGE_KEY, serialized);
-    // Save to permanent backup storage for safety
     localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
 
-    // Asynchronously sync to server API if available in background
-    if (typeof fetch !== 'undefined') {
+    if (typeof fetch !== 'undefined' && authToken) {
       fetch('/api/admin-settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: updatedSettings, pin: 'Pak123@#' }),
-      }).catch(() => {
-        // Quiet background sync catch
-      });
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ settings: updatedSettings }),
+      }).catch(() => {});
     }
 
-    // Broadcast live event across the app for instantaneous synchronization
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('mosque_admin_settings_updated', {
@@ -632,14 +635,18 @@ export function saveAdminSettings(settings: AdminPrayerSettings): void {
   }
 }
 
-export function resetAdminSettings(): AdminPrayerSettings {
+export function resetAdminSettings(authToken?: string | null): AdminPrayerSettings {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(BACKUP_STORAGE_KEY);
 
-    // Also trigger server reset in background
-    if (typeof fetch !== 'undefined') {
-      fetch('/api/admin-settings/reset', { method: 'POST' }).catch(() => {});
+    if (typeof fetch !== 'undefined' && authToken) {
+      fetch('/api/admin-settings/reset', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      }).catch(() => {});
     }
 
     if (typeof window !== 'undefined') {

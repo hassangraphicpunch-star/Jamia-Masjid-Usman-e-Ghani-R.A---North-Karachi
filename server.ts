@@ -2,6 +2,13 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
+import { getDb, pruneOldAnalytics } from './server/db';
+import { registerAdminAuthRoutes, requireAdminAuth } from './server/auth';
+import { registerAnalyticsRoutes } from './server/analyticsRoutes';
+import {
+  registerEmergencyAndPushRoutes,
+  processScheduledAndExpiredAnnouncements,
+} from './server/emergencyPushRoutes';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'mosque_admin_settings.json');
@@ -97,6 +104,13 @@ async function startServer() {
   // Middleware
   app.use(express.json({ limit: '15mb' }));
 
+  // Initialize SQLite database & register Auth, Analytics, PWA, and Emergency Push routes
+  getDb();
+  pruneOldAnalytics();
+  registerAdminAuthRoutes(app);
+  registerAnalyticsRoutes(app);
+  registerEmergencyAndPushRoutes(app);
+
   // API 1: Health Check
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', serverTime: new Date().toISOString() });
@@ -113,22 +127,14 @@ async function startServer() {
     });
   });
 
-  // API 3: Permanently publish new timings and announcements from Admin Portal
-  app.post('/api/admin-settings', (req, res) => {
-    const { settings, pin } = req.body;
+  // API 3: Permanently publish new timings and announcements from Admin Portal (Authenticated)
+  app.post('/api/admin-settings', requireAdminAuth, (req, res) => {
+    const { settings } = req.body;
 
     if (!settings || typeof settings !== 'object') {
       return res.status(400).json({
         success: false,
         error: 'Invalid settings payload provided',
-      });
-    }
-
-    // Optional PIN verification if provided
-    if (pin && pin !== 'Pak123@#') {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid admin authorization PIN',
       });
     }
 
@@ -160,8 +166,8 @@ async function startServer() {
     });
   });
 
-  // API 4: Reset settings to mosque standard defaults
-  app.post('/api/admin-settings/reset', (req, res) => {
+  // API 4: Reset settings to mosque standard defaults (Authenticated)
+  app.post('/api/admin-settings/reset', requireAdminAuth, (req, res) => {
     const resetSettings = {
       ...DEFAULT_INITIAL_SETTINGS,
       lastSavedTimestamp: new Date().toISOString(),
@@ -1365,6 +1371,12 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  // Background scheduler for scheduled emergency announcements & expiry (runs every 30 seconds)
+  setInterval(() => {
+    processScheduledAndExpiredAnnouncements();
+  }, 30000);
+  processScheduledAndExpiredAnnouncements();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[Masjid Server] Running on http://0.0.0.0:${PORT}`);

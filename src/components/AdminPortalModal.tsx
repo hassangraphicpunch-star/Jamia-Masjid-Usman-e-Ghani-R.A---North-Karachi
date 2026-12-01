@@ -39,6 +39,10 @@ import {
   RefreshCw,
   Compass,
   Moon,
+  BarChart3,
+  Smartphone,
+  Megaphone,
+  LogOut,
 } from 'lucide-react';
 import { getAccurateHijriDate } from '../services/astronomyService';
 import {
@@ -64,15 +68,22 @@ import {
   resetAdminSettings,
   fetchPublishedAdminSettings,
   publishAdminSettingsPermanently,
-  resetAdminSettingsPermanently,
 } from '../services/prayerService';
 import { ANNOUNCEMENTS } from '../data/mockData';
+import { VisitorAnalyticsPanel } from './admin/VisitorAnalyticsPanel';
+import { PWAManagementPanel } from './admin/PWAManagementPanel';
+import { EmergencyAnnouncementsPanel } from './admin/EmergencyAnnouncementsPanel';
 
 interface AdminPortalModalProps {
   isOpen: boolean;
   onClose: () => void;
   language: Language;
   onSettingsSaved: (newSettings: AdminPrayerSettings) => void;
+  onAuthSessionChange?: (isAuthenticated: boolean) => void;
+  onUnsavedChangesChange?: (dirty: boolean) => void;
+  isAppInstalled?: boolean;
+  canTriggerInstall?: boolean;
+  onTriggerInstall?: () => void;
 }
 
 export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
@@ -80,16 +91,35 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   onClose,
   language,
   onSettingsSaved,
+  onAuthSessionChange,
+  onUnsavedChangesChange,
+  isAppInstalled = false,
+  canTriggerInstall = false,
+  onTriggerInstall = () => {},
 }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const isAuthenticated = Boolean(authToken);
+  const [authNeedsSetup, setAuthNeedsSetup] = useState(false);
+  const [authChecking, setAuthChecking] = useState(false);
   const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [authErrorMsg, setAuthErrorMsg] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
   const [settings, setSettings] = useState<AdminPrayerSettings>(DEFAULT_ADMIN_SETTINGS);
+  const [baselineSerialized, setBaselineSerialized] = useState<string>('');
   const [savedToast, setSavedToast] = useState(false);
   const [activeTab, setActiveTab] = useState<
-    'timings' | 'video' | 'dars' | 'announcements' | 'media' | 'presets' | 'banner'
+    | 'timings'
+    | 'analytics'
+    | 'emergency'
+    | 'pwa'
+    | 'video'
+    | 'dars'
+    | 'announcements'
+    | 'media'
+    | 'presets'
+    | 'banner'
   >('timings');
 
   // Video editing sub-state
@@ -121,11 +151,23 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
   const isUrdu = language === 'ur';
 
-  // Load stored settings on open (both local cache and fresh from server)
+  useEffect(() => {
+    onAuthSessionChange?.(isAuthenticated);
+  }, [isAuthenticated, onAuthSessionChange]);
+
+  useEffect(() => {
+    if (!baselineSerialized || !isAuthenticated) {
+      onUnsavedChangesChange?.(false);
+      return;
+    }
+    const dirty = JSON.stringify(settings) !== baselineSerialized;
+    onUnsavedChangesChange?.(dirty);
+  }, [settings, baselineSerialized, isAuthenticated, onUnsavedChangesChange]);
+
+  // Load stored settings & check server auth configuration on open
   useEffect(() => {
     if (isOpen) {
       const current = getStoredAdminSettings();
-      // Ensure arrays exist
       if (!current.darsPrograms || current.darsPrograms.length === 0) {
         current.darsPrograms = DEFAULT_DARS_PROGRAMS;
       }
@@ -136,24 +178,38 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
         current.customAnnouncements = ANNOUNCEMENTS;
       }
       setSettings(current);
+      setBaselineSerialized(JSON.stringify(current));
       setSavedToast(false);
-      setPinError(false);
+      setAuthErrorMsg(null);
       setPublishSuccessMsg(null);
 
-      // Also pull latest published version from server
+      fetch('/api/admin/auth/status')
+        .then((r) => r.json())
+        .then((st) => {
+          if (st?.success) {
+            setAuthNeedsSetup(!st.configured);
+          }
+        })
+        .catch(() => {});
+
       fetchPublishedAdminSettings().then((serverSettings) => {
         if (serverSettings) {
-          setSettings((prev) => ({
-            ...prev,
-            ...serverSettings,
-            darsPrograms: serverSettings.darsPrograms?.length ? serverSettings.darsPrograms : prev.darsPrograms,
-            customAnnouncements: serverSettings.customAnnouncements?.length ? serverSettings.customAnnouncements : prev.customAnnouncements,
-          }));
+          setSettings((prev) => {
+            const merged = {
+              ...prev,
+              ...serverSettings,
+              darsPrograms: serverSettings.darsPrograms?.length ? serverSettings.darsPrograms : prev.darsPrograms,
+              customAnnouncements: serverSettings.customAnnouncements?.length ? serverSettings.customAnnouncements : prev.customAnnouncements,
+            };
+            setBaselineSerialized(JSON.stringify(merged));
+            return merged;
+          });
         }
       });
     } else {
       setPinInput('');
-      setPinError(false);
+      setConfirmPinInput('');
+      setAuthErrorMsg(null);
       setShowPassword(false);
       setEditingDarsId(null);
       setIsAddingNewDars(false);
@@ -165,14 +221,60 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput === 'Pak123@#') {
-      setIsAuthenticated(true);
-      setPinError(false);
-    } else {
-      setPinError(true);
+    setAuthErrorMsg(null);
+
+    if (authNeedsSetup) {
+      if (pinInput.trim().length < 8) {
+        setAuthErrorMsg(
+          isUrdu ? 'پاس کوڈ کم از کم 8 حروف کا ہونا چاہیے۔' : 'Passcode must be at least 8 characters.'
+        );
+        return;
+      }
+      if (pinInput !== confirmPinInput) {
+        setAuthErrorMsg(
+          isUrdu ? 'پاس کوڈ آپس میں مطابقت نہیں رکھتے۔' : 'Passcodes do not match.'
+        );
+        return;
+      }
     }
+
+    setAuthChecking(true);
+    try {
+      const endpoint = authNeedsSetup ? '/api/admin/auth/setup' : '/api/admin/auth/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: pinInput }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        if (data.needsSetup) setAuthNeedsSetup(true);
+        setAuthErrorMsg(
+          data.error ||
+            (isUrdu ? 'غلط پاس ورڈ! درست پاس ورڈ درج کریں۔' : 'Invalid passcode! Please try again.')
+        );
+        return;
+      }
+      setAuthToken(data.token);
+      setAuthNeedsSetup(false);
+      setPinInput('');
+      setConfirmPinInput('');
+    } catch {
+      setAuthErrorMsg(
+        isUrdu ? 'سرور سے رابطہ نہ ہو سکا۔' : 'Could not reach authentication server.'
+      );
+    } finally {
+      setAuthChecking(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    setPinInput('');
+    setConfirmPinInput('');
+    setAuthErrorMsg(null);
   };
 
   // Pull fresh settings from server on demand
@@ -182,6 +284,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       const fresh = await fetchPublishedAdminSettings();
       if (fresh) {
         setSettings(fresh);
+        setBaselineSerialized(JSON.stringify(fresh));
         onSettingsSaved(fresh);
         setPublishSuccessMsg(
           isUrdu
@@ -202,9 +305,14 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const handleSave = async () => {
     setIsPublishing(true);
     try {
-      const res = await publishAdminSettingsPermanently(settings);
+      const res = await publishAdminSettingsPermanently(settings, authToken);
+      if (!res.success) {
+        setAuthErrorMsg(res.message || 'Authorization error');
+        return;
+      }
       const targetSettings = res.settings || settings;
       setSettings(targetSettings);
+      setBaselineSerialized(JSON.stringify(targetSettings));
       onSettingsSaved(targetSettings);
       setPublishSuccessMsg(
         isUrdu
@@ -218,7 +326,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       }, 4500);
     } catch (err) {
       console.error('Error publishing settings:', err);
-      saveAdminSettings(settings);
+      saveAdminSettings(settings, authToken);
       onSettingsSaved(settings);
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 3500);
@@ -237,8 +345,9 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     ) {
       setIsPublishing(true);
       try {
-        const def = resetAdminSettings();
+        const def = resetAdminSettings(authToken);
         setSettings(def);
+        setBaselineSerialized(JSON.stringify(def));
         onSettingsSaved(def);
         setPublishSuccessMsg(
           isUrdu
@@ -332,7 +441,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
     const updated = { ...settings, ...preset };
     setSettings(updated);
-    saveAdminSettings(updated);
+    saveAdminSettings(updated, authToken);
     onSettingsSaved(updated);
     setSavedToast(true);
     setTimeout(() => setSavedToast(false), 3500);
@@ -521,10 +630,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
       <div
         id="admin-portal-modal"
-        className="relative w-full max-w-4xl bg-stone-900 border border-emerald-700/50 rounded-2xl shadow-2xl shadow-emerald-950/60 overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="relative w-full max-w-6xl bg-[#111827] border border-[#D4AF6E]/40 rounded-2xl shadow-2xl shadow-black/80 overflow-hidden my-auto max-h-[92vh] flex flex-col"
       >
         {/* Header bar */}
-        <div className="bg-gradient-to-r from-emerald-950 via-stone-900 to-emerald-950 border-b border-emerald-800/40 p-3 sm:p-5 flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-gradient-to-r from-[#0B1220] via-[#172033] to-[#0B1220] border-b border-slate-800 p-3 sm:p-5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
               <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -534,42 +643,65 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                 <h3 className="text-sm sm:text-lg font-bold text-white tracking-tight truncate">
                   {isUrdu ? 'انتظامی کنٹرول پورٹل - جامع مسجد عثمانِ غنی' : 'Mosque Admin Portal - Management'}
                 </h3>
-                <span className="text-[9px] sm:text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 shrink-0">
+                <span className="text-[9px] sm:text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#0B1220] text-[#D4AF6E] border border-[#D4AF6E]/40 shrink-0">
                   {isUrdu ? 'سیکٹر 5-اے/1' : 'Sector 5-A/1'}
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-stone-400 truncate">
+              <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                 {isUrdu
-                  ? 'اوقاتِ نماز، درسِ قرآن، تصاویر، اعلانات و الرٹ بینر میں لائیو تبدیلی'
-                  : 'Manage Namaz timings, Dars-e-Quran, pictures, announcements & live notices'}
+                  ? 'اوقاتِ نماز، وزیٹر اینالیٹکس، ہنگامی اعلانات، پش الرٹس و PWA کنٹرول'
+                  : 'Prayer timings, Visitor Analytics, PWA control, Emergency Alerts & Push Notifications'}
               </p>
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 sm:p-2 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white transition-colors shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-950/70 text-slate-300 hover:text-red-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                title={isUrdu ? 'لاگ آؤٹ' : 'Lock / Logout'}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{isUrdu ? 'لاگ آؤٹ' : 'Logout'}</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-1.5 sm:p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Authentication screen if locked */}
         {!isAuthenticated ? (
           <div className="p-6 sm:p-8 text-center space-y-6">
             <div className="max-w-md mx-auto space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+              <div className="w-16 h-16 rounded-2xl bg-[#D4AF6E]/10 border border-[#D4AF6E]/40 text-[#D4AF6E] flex items-center justify-center mx-auto">
                 <Lock className="w-8 h-8" />
               </div>
 
               <div>
                 <h4 className="text-base font-bold text-white">
-                  {isUrdu ? 'انتظامیہ پاس ورڈ درج کریں' : 'Mosque Committee Access Required'}
+                  {authNeedsSetup
+                    ? isUrdu
+                      ? 'پہلی بار ایڈمن پاس کوڈ سیٹ کریں'
+                      : 'Initial Admin Passcode Setup'
+                    : isUrdu
+                    ? 'انتظامیہ پاس ورڈ درج کریں'
+                    : 'Mosque Committee Access Required'}
                 </h4>
-                <p className="text-xs text-stone-400 mt-1">
-                  {isUrdu
-                    ? 'اوقات، درسِ قرآن اور تصاویر میں رد و بدل صرف انتظامی کمیٹی کے مجاز اراکین کے لیے مخصوص ہے۔'
-                    : 'To change Jamaat timings, Dars-e-Quran, or pictures, please enter the admin password.'}
+                <p className="text-xs text-slate-400 mt-1">
+                  {authNeedsSetup
+                    ? isUrdu
+                      ? 'ایڈمن پورٹل کو محفوظ بنانے کے لیے کم از کم 8 حروف کا پاس کوڈ منتخب کریں۔'
+                      : 'No server passcode is configured yet. Create an 8+ character passcode to secure the Admin Portal.'
+                    : isUrdu
+                    ? 'اوقات، اینالیٹکس، ہنگامی اعلانات اور ترتیبات صرف مجاز انتظامی کمیٹی کے لیے ہیں۔'
+                    : 'Sign in with the server admin passcode to manage timings, analytics, PWA, and emergency alerts.'}
                 </p>
               </div>
 
@@ -580,164 +712,161 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                     value={pinInput}
                     onChange={(e) => {
                       setPinInput(e.target.value);
-                      setPinError(false);
+                      setAuthErrorMsg(null);
                     }}
-                    placeholder={isUrdu ? 'پاس ورڈ درج کریں' : 'Enter Admin Password'}
-                    className="w-full text-center px-10 py-3 bg-stone-950 border border-stone-700 rounded-xl text-white font-mono text-base tracking-wider focus:outline-none focus:border-emerald-500"
+                    placeholder={
+                      authNeedsSetup
+                        ? isUrdu
+                          ? 'نیا پاس کوڈ (کم از کم 8 حروف)'
+                          : 'Create Passcode (min 8 chars)'
+                        : isUrdu
+                        ? 'پاس ورڈ درج کریں'
+                        : 'Enter Admin Passcode'
+                    }
+                    className="w-full text-center px-10 py-3 bg-[#0B1220] border border-slate-700 rounded-xl text-white font-mono text-base tracking-wider focus:outline-none focus:border-emerald-500"
                     autoFocus
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 p-1.5 text-stone-400 hover:text-stone-200 transition-colors"
+                    className="absolute right-3 p-1.5 text-slate-400 hover:text-slate-200 transition-colors"
                     title={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
 
-                {pinError && (
+                {authNeedsSetup && (
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmPinInput}
+                    onChange={(e) => {
+                      setConfirmPinInput(e.target.value);
+                      setAuthErrorMsg(null);
+                    }}
+                    placeholder={isUrdu ? 'پاس کوڈ کی تصدیق کریں' : 'Confirm Admin Passcode'}
+                    className="w-full text-center px-10 py-3 bg-[#0B1220] border border-slate-700 rounded-xl text-white font-mono text-base tracking-wider focus:outline-none focus:border-emerald-500"
+                  />
+                )}
+
+                {authErrorMsg && (
                   <p className="text-xs text-rose-400 flex items-center justify-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isUrdu
-                        ? 'غلط پاس ورڈ! درست پاس ورڈ درج کریں۔'
-                        : 'Incorrect password! Please try again.'}
-                    </span>
+                    <span>{authErrorMsg}</span>
                   </p>
                 )}
 
                 <div className="pt-2">
                   <button
                     type="submit"
-                    className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40"
+                    disabled={authChecking}
+                    className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 disabled:opacity-60"
                   >
                     <Unlock className="w-4 h-4" />
-                    <span>{isUrdu ? 'پورٹل کھولیں' : 'Unlock Portal'}</span>
+                    <span>
+                      {authChecking
+                        ? isUrdu
+                          ? 'تصدیق ہو رہی ہے...'
+                          : 'Verifying...'
+                        : authNeedsSetup
+                        ? isUrdu
+                          ? 'پاس کوڈ سیٹ کریں اور کھولیں'
+                          : 'Set Passcode & Unlock'
+                        : isUrdu
+                        ? 'پورٹل کھولیں'
+                        : 'Unlock Portal'}
+                    </span>
                   </button>
                 </div>
               </form>
             </div>
           </div>
         ) : (
-          /* Authenticated Admin Management Tabs */
-          <div className="p-3 sm:p-6 space-y-5 flex-1 overflow-y-auto">
-            {/* Notification Toast */}
-            {savedToast && (
-              <div className="p-3.5 bg-emerald-950/95 border border-emerald-400/80 rounded-xl text-emerald-100 text-xs flex items-center justify-between shadow-lg shadow-emerald-950/60 animate-in fade-in slide-in-from-top-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-400 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+          /* Authenticated Admin Management Layout (Responsive Sidebar + Content) */
+          <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
+            {/* Sidebar Navigation on Desktop / Horizontal Scroll Bar on Mobile */}
+            <aside className="lg:w-60 shrink-0 bg-[#0B1220] border-b lg:border-b-0 lg:border-r border-slate-800 p-2 sm:p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto scrollbar-none">
+              {[
+                { id: 'timings', icon: Clock, ur: 'اوقاتِ نماز و جمعہ', en: 'Namaz & Jumma' },
+                { id: 'analytics', icon: BarChart3, ur: 'وزیٹر اینالیٹکس', en: 'Visitor Analytics' },
+                { id: 'emergency', icon: Megaphone, ur: 'ہنگامی اعلانات و پش', en: 'Emergency Alerts' },
+                { id: 'pwa', icon: Smartphone, ur: 'PWA موبائل ایپ', en: 'PWA Management' },
+                { id: 'video', icon: Video, ur: 'ویڈیوز و لائیو', en: 'Videos & Live' },
+                { id: 'dars', icon: BookOpen, ur: 'درسِ قرآن و بیانات', en: 'Dars-e-Quran' },
+                { id: 'media', icon: ImageIcon, ur: 'تصاویر و پوسٹرز', en: 'Pictures & Media' },
+                { id: 'announcements', icon: Bell, ur: 'اعلانات و نوٹسز', en: 'Announcements' },
+                { id: 'presets', icon: Layers, ur: 'موسمی پری سیٹس', en: 'Seasonal Presets' },
+                { id: 'banner', icon: Sparkles, ur: 'الرٹ بینر', en: 'Alert Banner' },
+              ].map((navItem) => {
+                const Icon = navItem.icon;
+                const active = activeTab === navItem.id;
+                return (
+                  <button
+                    key={navItem.id}
+                    type="button"
+                    onClick={() => setActiveTab(navItem.id as any)}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 shrink-0 text-left ${
+                      active
+                        ? 'bg-[#172033] text-[#D4AF6E] border border-[#D4AF6E]/50 shadow-sm'
+                        : 'text-slate-400 hover:text-white hover:bg-[#111827] border border-transparent'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#D4AF6E]' : 'text-emerald-400/80'}`} />
+                    <span className="truncate">{isUrdu ? navItem.ur : navItem.en}</span>
+                  </button>
+                );
+              })}
+            </aside>
+
+            {/* Main Content Pane */}
+            <div className="p-3 sm:p-5 space-y-4 flex-1 overflow-y-auto">
+              {/* Notification Toast */}
+              {savedToast && (
+                <div className="p-3.5 bg-emerald-950/95 border border-emerald-400/80 rounded-xl text-emerald-100 text-xs flex items-center justify-between shadow-lg shadow-emerald-950/60 animate-in fade-in slide-in-from-top-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-400 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-white">
+                        {publishSuccessMsg ||
+                          (isUrdu
+                            ? 'تمام تبدیلیاں کامیابی کے ساتھ مستقل طور پر پبلش ہو گئیں!'
+                            : 'All changes permanently published to the server!')}
+                      </p>
+                      <p className="text-[11px] text-emerald-300/80 font-mono mt-0.5">
+                        {isUrdu
+                          ? 'یہ اوقات اور ترتیبات اب تمام موبائلز اور نمازیوں کے لیے مستقل تبدیل ہو چکے ہیں۔'
+                          : 'Updated timings are now permanently live across all devices and visitors.'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-semibold text-white">
-                      {publishSuccessMsg ||
-                        (isUrdu
-                          ? 'تمام تبدیلیاں کامیابی کے ساتھ مستقل طور پر پبلش ہو گئیں!'
-                          : 'All changes permanently published to the server!')}
-                    </p>
-                    <p className="text-[11px] text-emerald-300/80 font-mono mt-0.5">
-                      {isUrdu
-                        ? 'یہ اوقات اور ترتیبات اب تمام موبائلز اور نمازیوں کے لیے مستقل تبدیل ہو چکے ہیں۔'
-                        : 'Updated timings are now permanently live across all devices and visitors.'}
-                    </p>
+                  <div className="flex items-center gap-1.5 shrink-0 bg-emerald-900/80 border border-emerald-600/60 px-2.5 py-1 rounded-lg">
+                    <Cloud className="w-3 h-3 text-emerald-300 animate-pulse" />
+                    <span className="text-[10px] text-emerald-200 font-mono font-bold uppercase">
+                      CLOUD SYNC
+                    </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0 bg-emerald-900/80 border border-emerald-600/60 px-2.5 py-1 rounded-lg">
-                  <Cloud className="w-3 h-3 text-emerald-300 animate-pulse" />
-                  <span className="text-[10px] text-emerald-200 font-mono font-bold uppercase">
-                    CLOUD SYNC
-                  </span>
-                </div>
-              </div>
-            )}
+              )}
 
-            {/* Navigation Tabs Bar */}
-            <div className="flex border-b border-stone-800 gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-              <button
-                onClick={() => setActiveTab('timings')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'timings'
-                    ? 'border-emerald-400 text-emerald-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Clock className="w-4 h-4" />
-                <span>{isUrdu ? 'اوقاتِ نماز و جمعہ' : 'Namaz & Jumma'}</span>
-              </button>
+              {activeTab === 'analytics' && authToken && (
+                <VisitorAnalyticsPanel language={language} authToken={authToken} />
+              )}
 
-              <button
-                onClick={() => setActiveTab('video')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'video'
-                    ? 'border-rose-400 text-rose-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Video className="w-4 h-4" />
-                <span>{isUrdu ? 'ویڈیوز و لائیو نشریات' : 'Videos & Live'}</span>
-              </button>
+              {activeTab === 'emergency' && authToken && (
+                <EmergencyAnnouncementsPanel language={language} authToken={authToken} />
+              )}
 
-              <button
-                onClick={() => setActiveTab('dars')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'dars'
-                    ? 'border-amber-400 text-amber-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>{isUrdu ? 'درسِ قرآن و بیانات' : 'Dars-e-Quran'}</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('media')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'media'
-                    ? 'border-sky-400 text-sky-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <ImageIcon className="w-4 h-4" />
-                <span>{isUrdu ? 'تصاویر و پوسٹرز' : 'Pictures & Media'}</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('announcements')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'announcements'
-                    ? 'border-emerald-400 text-emerald-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Bell className="w-4 h-4" />
-                <span>{isUrdu ? 'اعلانات و نوٹسز' : 'Announcements'}</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('presets')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'presets'
-                    ? 'border-emerald-400 text-emerald-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Layers className="w-4 h-4" />
-                <span>{isUrdu ? 'موسمی پری سیٹس' : 'Seasonal Presets'}</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('banner')}
-                className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 ${
-                  activeTab === 'banner'
-                    ? 'border-emerald-400 text-emerald-300'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{isUrdu ? 'الرٹ بینر' : 'Alert Banner'}</span>
-              </button>
-            </div>
+              {activeTab === 'pwa' && authToken && (
+                <PWAManagementPanel
+                  language={language}
+                  authToken={authToken}
+                  isAppInstalled={isAppInstalled}
+                  canTriggerInstall={canTriggerInstall}
+                  onTriggerInstall={onTriggerInstall}
+                />
+              )}
 
             {/* TAB 1: ALL NAMAZ & JUMMA EDIT FORM */}
             {activeTab === 'timings' && (
@@ -2605,71 +2734,74 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
               </div>
             )}
 
-            {/* Bottom Action Footer */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-stone-800">
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  disabled={isPublishing}
-                  onClick={handleReset}
-                  className="px-3 py-2 bg-stone-800 hover:bg-rose-950/80 hover:text-rose-300 text-stone-300 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-stone-700 hover:border-rose-800 disabled:opacity-50"
-                  title="Reset timings to mosque defaults"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isUrdu ? 'ڈیفالٹ پر ری سیٹ' : 'Reset Defaults'}</span>
-                </button>
+            {/* Bottom Action Footer (for site settings tabs) */}
+            {activeTab !== 'analytics' && activeTab !== 'pwa' && activeTab !== 'emergency' && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800">
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    disabled={isPublishing}
+                    onClick={handleReset}
+                    className="px-3 py-2 bg-stone-800 hover:bg-rose-950/80 hover:text-rose-300 text-stone-300 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-stone-700 hover:border-rose-800 disabled:opacity-50"
+                    title="Reset timings to mosque defaults"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{isUrdu ? 'ڈیفالٹ پر ری سیٹ' : 'Reset Defaults'}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={isSyncingWithServer || isPublishing}
-                  onClick={handleSyncWithServer}
-                  className="px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-stone-700 disabled:opacity-50"
-                  title="Fetch latest published schedule from server"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingWithServer ? 'animate-spin text-emerald-400' : ''}`} />
-                  <span>{isUrdu ? 'سرور سے سنک' : 'Sync Server'}</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    disabled={isSyncingWithServer || isPublishing}
+                    onClick={handleSyncWithServer}
+                    className="px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-stone-700 disabled:opacity-50"
+                    title="Fetch latest published schedule from server"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingWithServer ? 'animate-spin text-emerald-400' : ''}`} />
+                    <span>{isUrdu ? 'سرور سے سنک' : 'Sync Server'}</span>
+                  </button>
+                </div>
 
-              {/* Cloud Sync Indicator */}
-              <div className="hidden md:flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono bg-stone-950 px-3 py-1.5 rounded-lg border border-emerald-900/50">
-                <Cloud className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{isUrdu ? 'مستقل کلاؤڈ لائیو' : 'Permanent Cloud'}</span>
-                {settings.lastSavedTimestamp && (
-                  <span className="text-stone-400 text-[10px]">
-                    • {new Date(settings.lastSavedTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-xl text-xs font-semibold transition-colors"
-                >
-                  {isUrdu ? 'بند کریں' : 'Close'}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isPublishing}
-                  onClick={handleSave}
-                  className="flex-1 sm:flex-initial px-6 py-2.5 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-stone-950 font-bold rounded-xl text-xs shadow-lg shadow-emerald-950/60 transition-all flex items-center justify-center gap-2 disabled:opacity-75"
-                >
-                  {isPublishing ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin text-stone-950" />
-                      <span>{isUrdu ? 'سرور پر پبلش ہو رہا ہے...' : 'Publishing to Cloud...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Globe className="w-4 h-4 text-stone-950" />
-                      <span>{isUrdu ? 'تمام نمازیوں کے لیے پبلش کریں (مستقل لاگو)' : 'Publish Live Permanently (All Devices)'}</span>
-                    </>
+                {/* Cloud Sync Indicator */}
+                <div className="hidden md:flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono bg-stone-950 px-3 py-1.5 rounded-lg border border-emerald-900/50">
+                  <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isUrdu ? 'مستقل کلاؤڈ لائیو' : 'Permanent Cloud'}</span>
+                  {settings.lastSavedTimestamp && (
+                    <span className="text-stone-400 text-[10px]">
+                      • {new Date(settings.lastSavedTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
                   )}
-                </button>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="flex-1 sm:flex-initial px-4 py-2.5 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-xl text-xs font-semibold transition-colors"
+                  >
+                    {isUrdu ? 'بند کریں' : 'Close'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isPublishing}
+                    onClick={handleSave}
+                    className="flex-1 sm:flex-initial px-6 py-2.5 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-stone-950 font-bold rounded-xl text-xs shadow-lg shadow-emerald-950/60 transition-all flex items-center justify-center gap-2 disabled:opacity-75"
+                  >
+                    {isPublishing ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin text-stone-950" />
+                        <span>{isUrdu ? 'سرور پر پبلش ہو رہا ہے...' : 'Publishing to Cloud...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Globe className="w-4 h-4 text-stone-950" />
+                        <span>{isUrdu ? 'تمام نمازیوں کے لیے پبلش کریں (مستقل لاگو)' : 'Publish Live Permanently (All Devices)'}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
+            )}
             </div>
           </div>
         )}

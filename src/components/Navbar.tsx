@@ -26,6 +26,7 @@ import { MOSQUE_INFO } from '../data/mockData';
 import { getStoredNotifications, getReadNotificationIds } from '../services/notificationService';
 import { KarachiWeatherData } from '../services/weatherService';
 import { calculateMoonPhase } from '../services/astronomyService';
+import { PWAInstallButton } from './PWAInstallPrompt';
 
 interface NavbarProps {
   language: Language;
@@ -48,6 +49,9 @@ interface NavbarProps {
   onOpenWeatherModal?: () => void;
   weatherData?: KarachiWeatherData | null;
   adminSettings?: AdminPrayerSettings;
+  isPWAInstallable?: boolean;
+  isPWAInstalled?: boolean;
+  onOpenPWAInstall?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -67,6 +71,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenWeatherModal,
   weatherData,
   adminSettings,
+  isPWAInstallable = false,
+  isPWAInstalled = false,
+  onOpenPWAInstall,
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -472,6 +479,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Volume2 className="w-3.5 h-3.5 text-amber-300 animate-pulse shrink-0" />
                 <span>{isUrdu ? 'صدائے اذان' : 'Adhan'}</span>
               </button>
+            )}
+
+            {/* [PWA Install App] - Desktop/Tablet */}
+            {onOpenPWAInstall && (
+              <PWAInstallButton
+                language={language}
+                isInstallable={isPWAInstallable}
+                isInstalled={isPWAInstalled}
+                onTriggerInstall={onOpenPWAInstall}
+                compact
+              />
             )}
 
             {/* ==================================================
@@ -1035,6 +1053,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                   OFFICE
                 </span>
               </button>
+            )}
+
+            {/* Mobile PWA Install Button */}
+            {onOpenPWAInstall && isPWAInstallable && !isPWAInstalled && (
+              <div className="flex justify-stretch">
+                <PWAInstallButton
+                  language={language}
+                  isInstallable={isPWAInstallable}
+                  isInstalled={isPWAInstalled}
+                  onTriggerInstall={() => {
+                    setMobileMenuOpen(false);
+                    onOpenPWAInstall();
+                  }}
+                />
+              </div>
             )}
 
             {/* 11. ❤️ Donate (Large highlighted button at the bottom) */}
