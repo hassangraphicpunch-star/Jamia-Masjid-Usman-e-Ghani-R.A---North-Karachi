@@ -4,6 +4,8 @@ import { getDb } from './db';
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
+const SESSION_TTL_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
+const SESSION_COOKIE_NAME = 'jamia_admin_session';
 
 function getSessionSecret(): string {
   const envSecret = process.env.ADMIN_SESSION_SECRET?.trim();
@@ -11,6 +13,18 @@ function getSessionSecret(): string {
     return envSecret;
   }
   return EPHEMERAL_SESSION_SECRET;
+}
+
+function getNormalizedEnvPasscode(): string {
+  let raw = (process.env.ADMIN_PASSCODE || '').trim();
+  // Defensively unwrap accidental outer quotes when configured via hosting dashboards
+  if (
+    (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) ||
+    (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2)
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+  return raw;
 }
 
 function hashPasscode(passcode: string, salt: string): string {
@@ -89,30 +103,126 @@ export function verifyAdminToken(token: string | undefined | null): TokenPayload
   }
 }
 
+function isSecureRequest(req: Request): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  return Boolean(req.secure || forwardedProto.split(',')[0]?.trim() === 'https');
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const secureAttrs = isSecureRequest(req)
+    ? '; Secure; SameSite=None; Partitioned'
+    : '';
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly${secureAttrs}`
+  );
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const secureAttrs = isSecureRequest(req)
+    ? '; Secure; SameSite=None; Partitioned'
+    : '';
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly${secureAttrs}`
+  );
+}
+
+function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const out: Record<string, string> = {};
+  if (!header || typeof header !== 'string') return out;
+  for (const part of header.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function extractAuthFromRequest(req: Request): { token: string | null; viaCookie: boolean } {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice('Bearer '.length).trim();
+    if (bearer) {
+      return { token: bearer, viaCookie: false };
+    }
+  }
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  if (cookieToken) {
+    return { token: cookieToken, viaCookie: true };
+  }
+  return { token: null, viaCookie: false };
+}
+
+function passesCookieCsrfCheck(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return true;
+  }
+  const xrw = String(req.headers['x-requested-with'] || '');
+  if (xrw === 'XMLHttpRequest') {
+    return true;
+  }
+  const origin = req.headers.origin;
+  const expectedHost =
+    (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() ||
+    req.headers.host ||
+    '';
+  if (origin && expectedHost) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost === expectedHost) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export function getAdminAuthStatus(): { configured: boolean; source: 'env' | 'db' | 'unconfigured' } {
-  const envPass = process.env.ADMIN_PASSCODE?.trim();
+  const envPass = getNormalizedEnvPasscode();
   if (envPass && envPass.length >= 6) {
     return { configured: true, source: 'env' };
   }
-  const db = getDb();
-  const row = db
-    .prepare('SELECT id FROM admin_credentials WHERE id = 1')
-    .get() as { id: number } | undefined;
-  if (row) {
-    return { configured: true, source: 'db' };
+  try {
+    const db = getDb();
+    const row = db
+      .prepare('SELECT id FROM admin_credentials WHERE id = 1')
+      .get() as { id: number } | undefined;
+    if (row) {
+      return { configured: true, source: 'db' };
+    }
+  } catch (err) {
+    console.error('[Auth] Unable to read admin_credentials from SQLite:', err);
   }
   return { configured: false, source: 'unconfigured' };
 }
 
 export function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const { token, viaCookie } = extractAuthFromRequest(req);
+  if (!token) {
     return res.status(401).json({
       success: false,
       error: 'Authentication required. Please log in to the Admin Portal.',
     });
   }
-  const token = authHeader.slice('Bearer '.length).trim();
+  if (viaCookie && !passesCookieCsrfCheck(req)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Cross-site request validation failed.',
+    });
+  }
   const verified = verifyAdminToken(token);
   if (!verified) {
     return res.status(401).json({
@@ -125,21 +235,34 @@ export function requireAdminAuth(req: Request, res: Response, next: NextFunction
 }
 
 export function isRequestAdminAuthenticated(req: Request): boolean {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
-  return Boolean(verifyAdminToken(authHeader.slice('Bearer '.length).trim()));
+  const { token } = extractAuthFromRequest(req);
+  if (!token) return false;
+  return Boolean(verifyAdminToken(token));
 }
 
 export function registerAdminAuthRoutes(app: Express) {
-  // Check whether admin passcode is configured (via ADMIN_PASSCODE env or first-run setup)
+  // Prevent any proxy/CDN caching of admin authentication endpoints
+  app.use('/api/admin', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    next();
+  });
+
+  // Check whether admin passcode is configured & restore active HttpOnly cookie session
   app.get('/api/admin/auth/status', (req, res) => {
     const status = getAdminAuthStatus();
-    const isAuthenticated = isRequestAdminAuthenticated(req);
+    const { token } = extractAuthFromRequest(req);
+    const verified = verifyAdminToken(token);
     res.json({
       success: true,
       configured: status.configured,
       source: status.source,
-      isAuthenticated,
+      isAuthenticated: Boolean(verified),
+      ...(verified && token
+        ? {
+            token,
+            expiresAt: new Date(verified.exp).toISOString(),
+          }
+        : {}),
     });
   });
 
@@ -170,6 +293,7 @@ export function registerAdminAuthRoutes(app: Express) {
     ).run(passcodeHash, salt, new Date().toISOString());
 
     const { token, expiresAt } = signAdminToken();
+    setSessionCookie(req, res, token);
     return res.status(201).json({
       success: true,
       token,
@@ -189,8 +313,9 @@ export function registerAdminAuthRoutes(app: Express) {
       });
     }
 
-    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    if (!passcode) {
+    const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    const trimmedPasscode = rawPasscode.trim();
+    if (!trimmedPasscode) {
       return res.status(400).json({
         success: false,
         error: 'Passcode is required.',
@@ -199,15 +324,19 @@ export function registerAdminAuthRoutes(app: Express) {
 
     let valid = false;
     if (status.source === 'env') {
-      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
-      valid = constantTimeEquals(passcode, envPass);
+      const envPass = getNormalizedEnvPasscode();
+      valid =
+        constantTimeEquals(rawPasscode, envPass) ||
+        constantTimeEquals(trimmedPasscode, envPass);
     } else {
       const db = getDb();
       const cred = db
         .prepare('SELECT passcode_hash, salt FROM admin_credentials WHERE id = 1')
         .get() as { passcode_hash: string; salt: string } | undefined;
       if (cred) {
-        valid = verifyScrypt(passcode, cred.salt, cred.passcode_hash);
+        valid =
+          verifyScrypt(rawPasscode, cred.salt, cred.passcode_hash) ||
+          verifyScrypt(trimmedPasscode, cred.salt, cred.passcode_hash);
       }
     }
 
@@ -219,10 +348,20 @@ export function registerAdminAuthRoutes(app: Express) {
     }
 
     const { token, expiresAt } = signAdminToken();
+    setSessionCookie(req, res, token);
     return res.json({
       success: true,
       token,
       expiresAt,
+    });
+  });
+
+  // Admin Logout - clears HttpOnly session cookie
+  app.post('/api/admin/auth/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    return res.json({
+      success: true,
+      message: 'Signed out cleanly.',
     });
   });
 

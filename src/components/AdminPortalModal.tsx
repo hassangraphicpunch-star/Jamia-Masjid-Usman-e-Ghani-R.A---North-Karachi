@@ -79,6 +79,8 @@ interface AdminPortalModalProps {
   onClose: () => void;
   language: Language;
   onSettingsSaved: (newSettings: AdminPrayerSettings) => void;
+  initialAuthToken?: string | null;
+  onAuthTokenChange?: (token: string | null) => void;
   onAuthSessionChange?: (isAuthenticated: boolean) => void;
   onUnsavedChangesChange?: (dirty: boolean) => void;
   isAppInstalled?: boolean;
@@ -91,13 +93,15 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   onClose,
   language,
   onSettingsSaved,
+  initialAuthToken = null,
+  onAuthTokenChange,
   onAuthSessionChange,
   onUnsavedChangesChange,
   isAppInstalled = false,
   canTriggerInstall = false,
   onTriggerInstall = () => {},
 }) => {
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(initialAuthToken);
   const isAuthenticated = Boolean(authToken);
   const [authNeedsSetup, setAuthNeedsSetup] = useState(false);
   const [authChecking, setAuthChecking] = useState(false);
@@ -152,6 +156,12 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const isUrdu = language === 'ur';
 
   useEffect(() => {
+    if (initialAuthToken && !authToken) {
+      setAuthToken(initialAuthToken);
+    }
+  }, [initialAuthToken, authToken]);
+
+  useEffect(() => {
     onAuthSessionChange?.(isAuthenticated);
   }, [isAuthenticated, onAuthSessionChange]);
 
@@ -164,7 +174,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     onUnsavedChangesChange?.(dirty);
   }, [settings, baselineSerialized, isAuthenticated, onUnsavedChangesChange]);
 
-  // Load stored settings & check server auth configuration on open
+  // Load stored settings & check server auth configuration / session cookie on open
   useEffect(() => {
     if (isOpen) {
       const current = getStoredAdminSettings();
@@ -183,11 +193,28 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       setAuthErrorMsg(null);
       setPublishSuccessMsg(null);
 
-      fetch('/api/admin/auth/status')
-        .then((r) => r.json())
+      fetch('/api/admin/auth/status', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      })
+        .then(async (r) => {
+          const text = await r.text();
+          try {
+            return JSON.parse(text);
+          } catch {
+            return null;
+          }
+        })
         .then((st) => {
           if (st?.success) {
             setAuthNeedsSetup(!st.configured);
+            if (st.isAuthenticated && typeof st.token === 'string') {
+              setAuthToken(st.token);
+              onAuthTokenChange?.(st.token);
+            } else if (!st.isAuthenticated && authToken) {
+              setAuthToken(null);
+              onAuthTokenChange?.(null);
+            }
           }
         })
         .catch(() => {});
@@ -225,6 +252,13 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     e.preventDefault();
     setAuthErrorMsg(null);
 
+    if (!pinInput.trim()) {
+      setAuthErrorMsg(
+        isUrdu ? 'براہِ کرم ایڈمن پاس ورڈ درج کریں۔' : 'Please enter the admin passcode.'
+      );
+      return;
+    }
+
     if (authNeedsSetup) {
       if (pinInput.trim().length < 8) {
         setAuthErrorMsg(
@@ -245,19 +279,50 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       const endpoint = authNeedsSetup ? '/api/admin/auth/setup' : '/api/admin/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({ passcode: pinInput }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.token) {
-        if (data.needsSetup) setAuthNeedsSetup(true);
+
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!data) {
         setAuthErrorMsg(
-          data.error ||
-            (isUrdu ? 'غلط پاس ورڈ! درست پاس ورڈ درج کریں۔' : 'Invalid passcode! Please try again.')
+          isUrdu
+            ? `تصدیقی سرور غیر متوقع جواب دے رہا ہے (HTTP ${res.status})۔`
+            : `Authentication backend returned an unexpected response (HTTP ${res.status}).`
         );
         return;
       }
+
+      if (!res.ok || !data.token) {
+        if (data.needsSetup) setAuthNeedsSetup(true);
+        if (res.status === 401) {
+          setAuthErrorMsg(
+            isUrdu
+              ? 'غلط پاس ورڈ! براہِ کرم درست ایڈمن پاس ورڈ درج کریں۔'
+              : data.error || 'Invalid admin passcode! Please check your password and try again.'
+          );
+        } else {
+          setAuthErrorMsg(
+            data.error ||
+              (isUrdu ? 'پورٹل لاگ ان ناکام رہا۔' : `Portal login failed (HTTP ${res.status}).`)
+          );
+        }
+        return;
+      }
+
       setAuthToken(data.token);
+      onAuthTokenChange?.(data.token);
       setAuthNeedsSetup(false);
       setPinInput('');
       setConfirmPinInput('');
@@ -270,8 +335,20 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+    } catch {
+      // Proceed to clear local session state regardless of network failure
+    }
     setAuthToken(null);
+    onAuthTokenChange?.(null);
     setPinInput('');
     setConfirmPinInput('');
     setAuthErrorMsg(null);
@@ -307,7 +384,11 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     try {
       const res = await publishAdminSettingsPermanently(settings, authToken);
       if (!res.success) {
-        setAuthErrorMsg(res.message || 'Authorization error');
+        if (res.authExpired) {
+          setAuthToken(null);
+          onAuthTokenChange?.(null);
+        }
+        setAuthErrorMsg(res.message || 'Authorization error. Please sign in again.');
         return;
       }
       const targetSettings = res.settings || settings;

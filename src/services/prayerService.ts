@@ -499,7 +499,7 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
   try {
     const res = await fetch('/api/admin-settings', {
       method: 'GET',
-      headers: { credentials: 'omit' },
+      credentials: 'omit',
       cache: 'no-store',
     });
 
@@ -546,25 +546,27 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
 export async function publishAdminSettingsPermanently(
   settings: AdminPrayerSettings,
   authToken?: string | null
-): Promise<{ success: boolean; settings?: AdminPrayerSettings; message?: string }> {
+): Promise<{ success: boolean; authExpired?: boolean; settings?: AdminPrayerSettings; message?: string }> {
   const updatedSettings: AdminPrayerSettings = {
     ...settings,
     lastSavedTimestamp: new Date().toISOString(),
   };
 
-  // 1. Immediately save to local storage & broadcast to current client
-  saveAdminSettings(updatedSettings, authToken);
+  // 1. Update local cache & broadcast to current client without firing a duplicate POST
+  saveAdminSettings(updatedSettings, null);
 
   // 2. Send to backend server for permanent cloud storage across all visitors
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
     };
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }
     const res = await fetch('/api/admin-settings', {
       method: 'POST',
+      credentials: 'same-origin',
       headers,
       body: JSON.stringify({
         settings: updatedSettings,
@@ -583,6 +585,7 @@ export async function publishAdminSettingsPermanently(
       console.warn('[PrayerService] Server responded with error:', errorData);
       return {
         success: false,
+        authExpired: res.status === 401,
         settings: updatedSettings,
         message: errorData.error || 'Server authorization failed while publishing.',
       };
@@ -615,8 +618,10 @@ export function saveAdminSettings(
     if (typeof fetch !== 'undefined' && authToken) {
       fetch('/api/admin-settings', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({ settings: updatedSettings }),
@@ -643,7 +648,9 @@ export function resetAdminSettings(authToken?: string | null): AdminPrayerSettin
     if (typeof fetch !== 'undefined' && authToken) {
       fetch('/api/admin-settings/reset', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${authToken}`,
         },
       }).catch(() => {});

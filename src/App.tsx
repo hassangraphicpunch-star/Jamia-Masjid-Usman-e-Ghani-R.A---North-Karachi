@@ -83,6 +83,7 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   const [simulatedIqamah, setSimulatedIqamah] = useState<IqamahCountdownState | null>(null);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [restoredAuthToken, setRestoredAuthToken] = useState<string | null>(null);
   const [hasUnsavedAdminChanges, setHasUnsavedAdminChanges] = useState<boolean>(false);
 
   const pwa = usePWA();
@@ -139,6 +140,27 @@ export default function App() {
   // Initialize and lock permanent Dark Theme
   useEffect(() => {
     initPermanentDarkTheme();
+  }, []);
+
+  // Restore active admin session across page refreshes via HttpOnly cookie
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/auth/status', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((st) => {
+        if (!active || !st?.success) return;
+        if (st.isAuthenticated && typeof st.token === 'string') {
+          setRestoredAuthToken(st.token);
+          setIsAdminAuthenticated(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Track public page views & real-time heartbeat (automatically excludes authenticated Admin sessions)
@@ -463,6 +485,11 @@ export default function App() {
             setCalculationMethod(newSettings.calculationMethod);
             loadTimings(newSettings.calculationMethod, newSettings.madhab);
           }
+        }}
+        initialAuthToken={restoredAuthToken}
+        onAuthTokenChange={(token) => {
+          setRestoredAuthToken(token);
+          setIsAdminAuthenticated(Boolean(token));
         }}
         onAuthSessionChange={setIsAdminAuthenticated}
         onUnsavedChangesChange={setHasUnsavedAdminChanges}

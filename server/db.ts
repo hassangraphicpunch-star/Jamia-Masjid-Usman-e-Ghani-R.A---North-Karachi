@@ -2,20 +2,60 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'masjid_portal.db');
+const BUNDLED_DATA_DIR = path.join(process.cwd(), 'data');
+const TMP_DATA_DIR = '/tmp/masjid-data';
+
+let resolvedDataDir: string | null = null;
+
+export function getWritableDataDir(): string {
+  if (resolvedDataDir) return resolvedDataDir;
+
+  // Prefer bundled/local data directory when writable (local dev, Docker, Node server)
+  try {
+    if (!fs.existsSync(BUNDLED_DATA_DIR)) {
+      fs.mkdirSync(BUNDLED_DATA_DIR, { recursive: true });
+    }
+    const probeFile = path.join(BUNDLED_DATA_DIR, `.write-test-${process.pid}`);
+    fs.writeFileSync(probeFile, 'ok', 'utf-8');
+    fs.unlinkSync(probeFile);
+    resolvedDataDir = BUNDLED_DATA_DIR;
+    return resolvedDataDir;
+  } catch {
+    // Read-only filesystem (e.g. Vercel serverless /var/task): use /tmp/masjid-data
+    if (!fs.existsSync(TMP_DATA_DIR)) {
+      fs.mkdirSync(TMP_DATA_DIR, { recursive: true });
+    }
+    // Seed DB & initial settings JSON from bundled data directory on cold start if missing in /tmp
+    for (const filename of ['masjid_portal.db', 'mosque_admin_settings.json']) {
+      const src = path.join(BUNDLED_DATA_DIR, filename);
+      const dst = path.join(TMP_DATA_DIR, filename);
+      if (fs.existsSync(src) && !fs.existsSync(dst)) {
+        try {
+          fs.copyFileSync(src, dst);
+        } catch {
+          // Ignore copy failure; DB schema / defaults will initialize fresh
+        }
+      }
+    }
+    resolvedDataDir = TMP_DATA_DIR;
+    return resolvedDataDir;
+  }
+}
 
 let dbInstance: Database.Database | null = null;
 
 export function getDb(): Database.Database {
   if (dbInstance) return dbInstance;
 
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+  const dataDir = getWritableDataDir();
+  const dbPath = path.join(dataDir, 'masjid_portal.db');
 
-  const db = new Database(DB_PATH);
-  db.pragma('journal_mode = WAL');
+  const db = new Database(dbPath);
+  try {
+    db.pragma('journal_mode = WAL');
+  } catch {
+    // Fallback gracefully if WAL is unsupported in temp filesystem
+  }
   db.pragma('foreign_keys = ON');
 
   // Create normalized tables matching supabase/migrations/001_analytics_pwa_emergency.sql

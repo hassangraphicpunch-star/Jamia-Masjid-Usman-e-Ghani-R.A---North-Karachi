@@ -93,7 +93,11 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
     setLoading(true);
     try {
       const res = await fetch('/api/admin/emergency/all', {
-        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: 'same-origin',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
       });
       if (res.ok) {
         const data = await res.json();
@@ -154,8 +158,10 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
 
       const res = await fetch(url, {
         method,
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify(payload),
@@ -198,8 +204,10 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
     const nextStatus = row.status === 'published' ? 'deactivated' : 'published';
     await fetch(`/api/admin/emergency/${row.id}`, {
       method: 'PUT',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
         Authorization: `Bearer ${authToken}`,
       },
       body: JSON.stringify({ status: nextStatus }),
@@ -211,7 +219,11 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
   const handleResendPush = async (id: number) => {
     const res = await fetch(`/api/admin/emergency/${id}/resend`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${authToken}` },
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        Authorization: `Bearer ${authToken}`,
+      },
     });
     const data = await res.json();
     if (res.ok && data.pushResult) {
@@ -226,7 +238,11 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
     if (!window.confirm('Delete this emergency announcement permanently?')) return;
     await fetch(`/api/admin/emergency/${id}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${authToken}` },
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        Authorization: `Bearer ${authToken}`,
+      },
     });
     await loadData();
     window.dispatchEvent(new Event('jamia_emergency_updated'));

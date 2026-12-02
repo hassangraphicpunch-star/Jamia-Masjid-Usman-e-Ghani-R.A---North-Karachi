@@ -59,7 +59,11 @@ export const PWAManagementPanel: React.FC<PWAManagementPanelProps> = ({
         setSwActive(regs.some((r) => Boolean(r.active || r.waiting || r.installing)));
       }
       const res = await fetch('/api/admin/pwa/stats', {
-        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: 'same-origin',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
       });
       if (res.ok) {
         setStats(await res.json());
@@ -78,8 +82,10 @@ export const PWAManagementPanel: React.FC<PWAManagementPanelProps> = ({
     try {
       await fetch('/api/admin/analytics/settings', {
         method: 'PUT',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({ [field]: value }),

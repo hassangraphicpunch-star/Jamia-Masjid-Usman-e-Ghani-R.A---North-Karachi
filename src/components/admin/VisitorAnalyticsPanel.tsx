@@ -130,7 +130,11 @@ export const VisitorAnalyticsPanel: React.FC<VisitorAnalyticsPanelProps> = ({
         params.set('endDate', customEnd);
       }
       const res = await fetch(`/api/admin/analytics/summary?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: 'same-origin',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -160,7 +164,11 @@ export const VisitorAnalyticsPanel: React.FC<VisitorAnalyticsPanelProps> = ({
         params.set('endDate', customEnd);
       }
       const res = await fetch(`/api/admin/analytics/export?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: 'same-origin',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
       });
       if (!res.ok) throw new Error('CSV export failed');
       const blob = await res.blob();
@@ -184,8 +192,10 @@ export const VisitorAnalyticsPanel: React.FC<VisitorAnalyticsPanelProps> = ({
     try {
       const res = await fetch('/api/admin/analytics/settings', {
         method: 'PUT',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify(patch),
