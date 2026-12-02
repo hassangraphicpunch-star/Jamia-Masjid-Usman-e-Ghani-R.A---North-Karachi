@@ -429,29 +429,29 @@ export default function App() {
           adminSettings={adminSettings}
         />
 
-        {/* 3. Mosque Video Portal & Friday Sermon Stream (Requested video option) */}
-        <MosqueVideoSection
-          language={language}
-          adminSettings={adminSettings}
-          onOpenAdminModal={() => setAdminModalOpen(true)}
-        />
+            {/* 3. Mosque Video Portal & Friday Sermon Stream (Requested video option) */}
+            <MosqueVideoSection
+              language={language}
+              adminSettings={adminSettings}
+              onOpenAdminModal={() => setAdminModalOpen(true)}
+            />
 
-        {/* 4. Mosque Facilities & Dar-ul-Quran Maktab */}
-        <ServicesFacilities
-          language={language}
-        />
+            {/* 4. Mosque Facilities & Dar-ul-Quran Maktab */}
+            <ServicesFacilities
+              language={language}
+            />
 
-        {/* 5. Daily Quran/Hadith Wisdom & Interactive Digital Tasbih */}
-        <DailyWisdomAndTasbih
-          language={language}
-          onOpenQuranModal={() => setQuranModalOpen(true)}
-          onOpenDuasModal={() => setDuasModalOpen(true)}
-        />
+            {/* 5. Daily Quran/Hadith Wisdom & Interactive Digital Tasbih */}
+            <DailyWisdomAndTasbih
+              language={language}
+              onOpenQuranModal={() => setQuranModalOpen(true)}
+              onOpenDuasModal={() => setDuasModalOpen(true)}
+            />
 
-        {/* 6. Location ST-11 Sector 5-A/1 North Karachi, Directions & Qibla Bearing */}
-        <QiblaAndLocation
-          language={language}
-        />
+            {/* 6. Location ST-11 Sector 5-A/1 North Karachi, Directions & Qibla Bearing */}
+            <QiblaAndLocation
+              language={language}
+            />
 
         {/* 7. Transparent Donation & Mosque Leadership Committee */}
         <DonationAndBank

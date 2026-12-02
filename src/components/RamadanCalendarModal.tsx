@@ -431,6 +431,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
 
           {/* Quick Header Actions: Audio Siren, Share & Close */}
           <div className="flex items-center gap-2 flex-wrap">
+
             <button
               onClick={() => azanAudioEngine.playIftarSiren()}
               className="px-3 py-1.5 rounded-xl bg-amber-950/80 hover:bg-amber-900 border border-amber-500/60 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"

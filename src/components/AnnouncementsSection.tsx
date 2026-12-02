@@ -114,7 +114,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       className="py-16 bg-stone-950 border-b border-stone-800/80 relative"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         {/* SECTION 1: PROMINENT DARS-E-QURAN & ISLAMIC DISCOURSE SPOTLIGHT */}
         {darsPrograms.length > 0 && (
           <div className="mb-14">

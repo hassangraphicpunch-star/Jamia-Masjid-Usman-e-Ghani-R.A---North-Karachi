@@ -430,4 +430,3 @@ export interface YouTubeChannelVideo {
   thumbnailUrl?: string;
   channelTitle?: string;
 }
-

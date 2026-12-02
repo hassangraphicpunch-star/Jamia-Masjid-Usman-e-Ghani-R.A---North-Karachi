@@ -1408,6 +1408,7 @@ export const HeroPrayerTimes: React.FC<HeroPrayerTimesProps> = ({
                     <span>{isUrdu ? 'مکمل ۳۰ روزہ تقویم' : 'Full 30-Day Table'}</span>
                   </button>
                 )}
+
               </div>
             </div>
 
@@ -1894,6 +1895,7 @@ export const HeroPrayerTimes: React.FC<HeroPrayerTimesProps> = ({
                   <span>{isUrdu ? 'تقویمِ رمضان (تمام نمازیں و ڈاؤن لوڈ)' : 'Ramadan Calendar & Download'}</span>
                 </button>
               )}
+
             </div>
           </div>
 
