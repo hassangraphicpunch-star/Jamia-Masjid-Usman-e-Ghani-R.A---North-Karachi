@@ -372,17 +372,15 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
   };
 
   // 5. Share via WhatsApp or Clipboard
-  const handleShare = () => {
-    const text = `🌙 تقویمِ رمضان المبارک 1448ھ (2027ء)\nجامع مسجد عثمانِ غنی (رضی اللہ عنہ) - نارتھ کراچی\n\nمکمل ۳۰ یومیہ سحری، افطار، تمام ۵ نمازیں، اور ۲۰ رکعات تراویح کا مستند شیڈول۔\nمقام: ST-11 سیکٹر 5-A/1 نارتھ کراچی\nرابطہ: 03233469424\n\nشیڈول آن لائن دیکھیں اور ڈاؤن لوڈ کریں:\n${window.location.href}`;
+  const shareText = `🌙 تقویمِ رمضان المبارک 1448ھ (2027ء)\nجامع مسجد عثمانِ غنی (رضی اللہ عنہ) - نارتھ کراچی\n\nمکمل ۳۰ یومیہ سحری، افطار، تمام ۵ نمازیں، اور ۲۰ رکعات تراویح کا مستند شیڈول۔\nمقام: ST-11 سیکٹر 5-A/1 نارتھ کراچی\nرابطہ: 03233469424\n\nشیڈول آن لائن دیکھیں اور ڈاؤن لوڈ کریں:\n${typeof window !== 'undefined' ? window.location.href : 'https://jamia-masjid-usman-e-ghani.vercel.app/'}`;
+  const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
 
+  const handleShareCopy = () => {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(text);
+      navigator.clipboard.writeText(shareText);
       setCopiedNotification(true);
       setTimeout(() => setCopiedNotification(false), 2500);
     }
-
-    const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(whatsappUrl, '_blank');
   };
 
   return (
@@ -441,8 +439,11 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
               <span>{isUrdu ? 'سائرن سنیں' : 'Ramadan Siren'}</span>
             </button>
 
-            <button
-              onClick={handleShare}
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleShareCopy}
               className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-stone-700"
               title="Share on WhatsApp"
             >
@@ -450,7 +451,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
               <span>
                 {copiedNotification ? (isUrdu ? 'کاپی ہو گیا!' : 'Copied!') : (isUrdu ? 'واٹس ایپ شیئر' : 'WhatsApp')}
               </span>
-            </button>
+            </a>
 
             <button
               onClick={onClose}
@@ -830,7 +831,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
                 {isUrdu ? 'عصر جماعت (حنفی)' : 'Asr Jamaat'}
               </span>
               <span className="font-bold text-amber-300 font-mono text-sm">
-                {adminSettings?.asrJamaat || '04:45 PM'}
+                {adminSettings?.asrJamaat || '04:30 PM'}
               </span>
             </div>
 

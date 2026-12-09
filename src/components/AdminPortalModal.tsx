@@ -43,15 +43,25 @@ import {
   Smartphone,
   Megaphone,
   LogOut,
+  CalendarDays,
+  GraduationCap,
+  HandHeart,
+  MessageSquare,
+  Phone,
 } from 'lucide-react';
 import { getAccurateHijriDate } from '../services/astronomyService';
+import { getKarachiDateKey } from '../utils/karachiTime';
 import {
   Language,
   AdminPrayerSettings,
   DarseQuranProgram,
   AnnouncementItem,
-  MosqueMediaSettings,
   MosqueVideoItem,
+  MosqueEventItem,
+  MadrasahInfo,
+  DonationOfficeInfo,
+  DonationCategoryConfig,
+  VisitorInquiryItem,
 } from '../types';
 import {
   PRAYER_CALCULATION_METHODS,
@@ -69,7 +79,11 @@ import {
   fetchPublishedAdminSettings,
   publishAdminSettingsPermanently,
 } from '../services/prayerService';
-import { ANNOUNCEMENTS } from '../data/mockData';
+import {
+  ANNOUNCEMENTS,
+  DEFAULT_MADRASAH_INFO,
+  DEFAULT_DONATION_OFFICE_INFO,
+} from '../data/mockData';
 import { VisitorAnalyticsPanel } from './admin/VisitorAnalyticsPanel';
 import { PWAManagementPanel } from './admin/PWAManagementPanel';
 import { EmergencyAnnouncementsPanel } from './admin/EmergencyAnnouncementsPanel';
@@ -118,6 +132,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     | 'analytics'
     | 'emergency'
     | 'pwa'
+    | 'events'
+    | 'madrasah'
+    | 'donations'
+    | 'inquiries'
     | 'video'
     | 'dars'
     | 'announcements'
@@ -125,6 +143,40 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     | 'presets'
     | 'banner'
   >('timings');
+
+  // Inline confirmation states (replacing window.confirm)
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteDarsId, setConfirmDeleteDarsId] = useState<string | null>(null);
+  const [confirmDeleteAnnId, setConfirmDeleteAnnId] = useState<string | null>(null);
+  const [confirmDeleteEventId, setConfirmDeleteEventId] = useState<string | null>(null);
+  const [confirmDeleteInquiryId, setConfirmDeleteInquiryId] = useState<string | null>(null);
+
+  // Upcoming Events editing sub-state
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventForm, setEventForm] = useState<Partial<MosqueEventItem>>({});
+  const [isAddingNewEvent, setIsAddingNewEvent] = useState(false);
+
+  // Madrasah & Donation add helpers
+  const [newMadrasahProg, setNewMadrasahProg] = useState({
+    titleEn: '',
+    titleUr: '',
+    scheduleEn: '',
+    scheduleUr: '',
+    instructorEn: '',
+    instructorUr: '',
+  });
+  const [newDonationCat, setNewDonationCat] = useState({
+    titleEn: '',
+    titleUr: '',
+    descriptionEn: '',
+    descriptionUr: '',
+  });
+
+  // Visitor Inquiries sub-state
+  const [inquiries, setInquiries] = useState<VisitorInquiryItem[]>([]);
+  const [inquiriesLoading, setInquiriesLoading] = useState(false);
+  const [inquiriesError, setInquiriesError] = useState<string | null>(null);
+  const [inquiryNotesDraft, setInquiryNotesDraft] = useState<Record<string, string>>({});
 
   // Video editing sub-state
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
@@ -174,6 +226,44 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     onUnsavedChangesChange?.(dirty);
   }, [settings, baselineSerialized, isAuthenticated, onUnsavedChangesChange]);
 
+  const loadInquiries = async (tokenOverride?: string | null) => {
+    const token = tokenOverride ?? authToken;
+    if (!token) return;
+    setInquiriesLoading(true);
+    setInquiriesError(null);
+    try {
+      const res = await fetch('/api/admin/inquiries', {
+        credentials: 'same-origin',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setInquiriesError(data?.error || 'Failed to load inquiries');
+        return;
+      }
+      const list: VisitorInquiryItem[] = Array.isArray(data.inquiries) ? data.inquiries : [];
+      setInquiries(list);
+      const drafts: Record<string, string> = {};
+      list.forEach((item) => {
+        drafts[item.id] = item.adminNotes || '';
+      });
+      setInquiryNotesDraft(drafts);
+    } catch {
+      setInquiriesError(isUrdu ? 'پیغامات لوڈ نہ ہو سکے۔' : 'Could not load visitor inquiries.');
+    } finally {
+      setInquiriesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && isAuthenticated && activeTab === 'inquiries') {
+      loadInquiries();
+    }
+  }, [isOpen, isAuthenticated, activeTab]);
+
   // Load stored settings & check server auth configuration / session cookie on open
   useEffect(() => {
     if (isOpen) {
@@ -184,14 +274,28 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       if (!current.mediaSettings) {
         current.mediaSettings = DEFAULT_MEDIA_SETTINGS;
       }
-      if (!current.customAnnouncements || current.customAnnouncements.length === 0) {
+      if (!Array.isArray(current.customAnnouncements)) {
         current.customAnnouncements = ANNOUNCEMENTS;
+      }
+      if (!Array.isArray(current.upcomingEvents)) {
+        current.upcomingEvents = [];
+      }
+      if (!current.madrasahInfo) {
+        current.madrasahInfo = DEFAULT_MADRASAH_INFO;
+      }
+      if (!current.donationInfo) {
+        current.donationInfo = DEFAULT_DONATION_OFFICE_INFO;
       }
       setSettings(current);
       setBaselineSerialized(JSON.stringify(current));
       setSavedToast(false);
       setAuthErrorMsg(null);
       setPublishSuccessMsg(null);
+      setConfirmReset(false);
+      setConfirmDeleteDarsId(null);
+      setConfirmDeleteAnnId(null);
+      setConfirmDeleteEventId(null);
+      setConfirmDeleteInquiryId(null);
 
       fetch('/api/admin/auth/status', {
         credentials: 'same-origin',
@@ -226,7 +330,14 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
               ...prev,
               ...serverSettings,
               darsPrograms: serverSettings.darsPrograms?.length ? serverSettings.darsPrograms : prev.darsPrograms,
-              customAnnouncements: serverSettings.customAnnouncements?.length ? serverSettings.customAnnouncements : prev.customAnnouncements,
+              customAnnouncements: Array.isArray(serverSettings.customAnnouncements)
+                ? serverSettings.customAnnouncements
+                : prev.customAnnouncements,
+              upcomingEvents: Array.isArray(serverSettings.upcomingEvents)
+                ? serverSettings.upcomingEvents
+                : prev.upcomingEvents,
+              madrasahInfo: serverSettings.madrasahInfo || prev.madrasahInfo || DEFAULT_MADRASAH_INFO,
+              donationInfo: serverSettings.donationInfo || prev.donationInfo || DEFAULT_DONATION_OFFICE_INFO,
             };
             setBaselineSerialized(JSON.stringify(merged));
             return merged;
@@ -242,6 +353,13 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       setIsAddingNewDars(false);
       setEditingAnnId(null);
       setIsAddingNewAnn(false);
+      setEditingEventId(null);
+      setIsAddingNewEvent(false);
+      setConfirmReset(false);
+      setConfirmDeleteDarsId(null);
+      setConfirmDeleteAnnId(null);
+      setConfirmDeleteEventId(null);
+      setConfirmDeleteInquiryId(null);
       setImagePickerTarget(null);
     }
   }, [isOpen]);
@@ -416,33 +534,26 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     }
   };
 
-  const handleReset = async () => {
-    if (
-      window.confirm(
+  const handleResetConfirmed = async () => {
+    setConfirmReset(false);
+    setIsPublishing(true);
+    try {
+      const def = resetAdminSettings(authToken);
+      setSettings(def);
+      setBaselineSerialized(JSON.stringify(def));
+      onSettingsSaved(def);
+      setPublishSuccessMsg(
         isUrdu
-          ? 'کیا آپ واقعی اوقات اور ترتیبات کو فیکٹری ڈیفالٹ پر ری سیٹ کرنا چاہتے ہیں؟'
-          : 'Are you sure you want to reset all timings and settings to factory defaults?'
-      )
-    ) {
-      setIsPublishing(true);
-      try {
-        const def = resetAdminSettings(authToken);
-        setSettings(def);
-        setBaselineSerialized(JSON.stringify(def));
-        onSettingsSaved(def);
-        setPublishSuccessMsg(
-          isUrdu
-            ? 'اوقات کو کامیابی کے ساتھ ڈیفالٹ پر ری سیٹ کر دیا گیا۔'
-            : 'Timings reset to defaults successfully.'
-        );
-        setSavedToast(true);
-        setTimeout(() => {
-          setSavedToast(false);
-          setPublishSuccessMsg(null);
-        }, 3500);
-      } finally {
-        setIsPublishing(false);
-      }
+          ? 'اوقات کو کامیابی کے ساتھ ڈیفالٹ پر ری سیٹ کر دیا گیا۔'
+          : 'Timings reset to defaults successfully.'
+      );
+      setSavedToast(true);
+      setTimeout(() => {
+        setSavedToast(false);
+        setPublishSuccessMsg(null);
+      }, 3500);
+    } finally {
+      setIsPublishing(false);
     }
   };
 
@@ -615,9 +726,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
         topicUr: darsForm.topicUr || 'تفسیر قرآن و احادیث مبارکہ',
         locationEn: darsForm.locationEn || 'Main Prayer Hall',
         locationUr: darsForm.locationUr || 'مرکزی نماز ہال',
-        imageUrl:
-          darsForm.imageUrl ||
-          'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+        imageUrl: darsForm.imageUrl || '/images/dars_quran_manuscript.jpg',
         active: true,
         notesEn: darsForm.notesEn || '',
         notesUr: darsForm.notesUr || '',
@@ -640,13 +749,12 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     setDarsForm({});
   };
 
-  const handleDeleteDars = (id: string) => {
-    if (window.confirm(isUrdu ? 'کیا آپ اس درس پروگرام کو ڈیلیٹ کرنا چاہتے ہیں؟' : 'Delete this Dars program?')) {
-      setSettings((prev) => ({
-        ...prev,
-        darsPrograms: (prev.darsPrograms || []).filter((item) => item.id !== id),
-      }));
-    }
+  const handleDeleteDarsConfirmed = (id: string) => {
+    setConfirmDeleteDarsId(null);
+    setSettings((prev) => ({
+      ...prev,
+      darsPrograms: (prev.darsPrograms || []).filter((item) => item.id !== id),
+    }));
   };
 
   const handleToggleDarsActive = (id: string) => {
@@ -668,7 +776,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
         titleEn: annForm.titleEn || 'New Mosque Announcement',
         titleUr: annForm.titleUr || 'جامع مسجد کا نیا اعلان',
         category: annForm.category || 'general',
-        date: annForm.date || new Date().toISOString().split('T')[0],
+        date: annForm.date || getKarachiDateKey(),
         hijriDate: annForm.hijriDate || getAccurateHijriDate(new Date(), settings.hijriDateAdjustment || 0).formattedUr,
         contentEn: annForm.contentEn || '',
         contentUr: annForm.contentUr || '',
@@ -698,23 +806,126 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     setAnnForm({});
   };
 
-  const handleDeleteAnn = (id: string) => {
-    if (window.confirm(isUrdu ? 'کیا آپ اس اعلان کو ڈیلیٹ کرنا چاہتے ہیں؟' : 'Delete this announcement?')) {
+  const handleDeleteAnnConfirmed = (id: string) => {
+    setConfirmDeleteAnnId(null);
+    setSettings((prev) => ({
+      ...prev,
+      customAnnouncements: (prev.customAnnouncements || []).filter((item) => item.id !== id),
+    }));
+  };
+
+  // Upcoming Events CRUD
+  const handleSaveEvent = () => {
+    if (!eventForm.titleUr && !eventForm.titleEn) return;
+    if (isAddingNewEvent) {
+      const newEv: MosqueEventItem = {
+        id: `evt-${Date.now()}`,
+        titleEn: eventForm.titleEn || eventForm.titleUr || 'Mosque Event',
+        titleUr: eventForm.titleUr || eventForm.titleEn || 'مسجد پروگرام',
+        date: eventForm.date || getKarachiDateKey(),
+        hijriDate: eventForm.hijriDate || getAccurateHijriDate(new Date(), settings.hijriDateAdjustment || 0).formattedUr,
+        time: eventForm.time || 'After Maghrib',
+        locationEn: eventForm.locationEn || 'Main Prayer Hall',
+        locationUr: eventForm.locationUr || 'مرکزی نماز ہال',
+        speakerEn: eventForm.speakerEn || '',
+        speakerUr: eventForm.speakerUr || '',
+        category: eventForm.category || 'bayan',
+        descriptionEn: eventForm.descriptionEn || '',
+        descriptionUr: eventForm.descriptionUr || '',
+        imageUrl: eventForm.imageUrl || '/images/jumma_minbar_bayan.jpg',
+        active: eventForm.active !== false,
+      };
       setSettings((prev) => ({
         ...prev,
-        customAnnouncements: (prev.customAnnouncements || []).filter((item) => item.id !== id),
+        upcomingEvents: [newEv, ...(prev.upcomingEvents || [])],
+      }));
+    } else if (editingEventId) {
+      setSettings((prev) => ({
+        ...prev,
+        upcomingEvents: (prev.upcomingEvents || []).map((ev) =>
+          ev.id === editingEventId ? ({ ...ev, ...eventForm } as MosqueEventItem) : ev
+        ),
       }));
     }
+    setIsAddingNewEvent(false);
+    setEditingEventId(null);
+    setEventForm({});
+  };
+
+  const handleDeleteEventConfirmed = (id: string) => {
+    setConfirmDeleteEventId(null);
+    setSettings((prev) => ({
+      ...prev,
+      upcomingEvents: (prev.upcomingEvents || []).filter((ev) => ev.id !== id),
+    }));
+  };
+
+  // Inquiry status/delete handlers
+  const handleUpdateInquiry = async (
+    id: string,
+    status: VisitorInquiryItem['status'],
+    adminNotes?: string
+  ) => {
+    if (!authToken) return;
+    try {
+      const res = await fetch(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ status, adminNotes }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success && data.inquiry) {
+        setInquiries((prev) => prev.map((it) => (it.id === id ? data.inquiry : it)));
+      }
+    } catch {}
+  };
+
+  const handleDeleteInquiryConfirmed = async (id: string) => {
+    setConfirmDeleteInquiryId(null);
+    if (!authToken) return;
+    try {
+      const res = await fetch(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      if (res.ok) {
+        setInquiries((prev) => prev.filter((it) => it.id !== id));
+      }
+    } catch {}
+  };
+
+  const madrasahData: MadrasahInfo = {
+    ...DEFAULT_MADRASAH_INFO,
+    ...(settings.madrasahInfo || {}),
+    programs: Array.isArray(settings.madrasahInfo?.programs)
+      ? settings.madrasahInfo.programs
+      : DEFAULT_MADRASAH_INFO.programs,
+  };
+  const donationData: DonationOfficeInfo = {
+    ...DEFAULT_DONATION_OFFICE_INFO,
+    ...(settings.donationInfo || {}),
+    categories: Array.isArray(settings.donationInfo?.categories)
+      ? settings.donationInfo.categories
+      : DEFAULT_DONATION_OFFICE_INFO.categories,
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
       <div
         id="admin-portal-modal"
-        className="relative w-full max-w-6xl bg-[#111827] border border-[#D4AF6E]/40 rounded-2xl shadow-2xl shadow-black/80 overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="relative w-full max-w-6xl bg-[#0B1220] border border-[#D4AF6E]/35 rounded-2xl shadow-2xl shadow-black/80 overflow-hidden my-auto max-h-[92vh] flex flex-col"
       >
         {/* Header bar */}
-        <div className="bg-gradient-to-r from-[#0B1220] via-[#172033] to-[#0B1220] border-b border-slate-800 p-3 sm:p-5 flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-gradient-to-r from-[#070D17] via-[#101A2C] to-[#070D17] border-b border-slate-800 p-3 sm:p-5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
               <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -866,16 +1077,20 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
           /* Authenticated Admin Management Layout (Responsive Sidebar + Content) */
           <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
             {/* Sidebar Navigation on Desktop / Horizontal Scroll Bar on Mobile */}
-            <aside className="lg:w-60 shrink-0 bg-[#0B1220] border-b lg:border-b-0 lg:border-r border-slate-800 p-2 sm:p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto scrollbar-none">
+            <aside className="lg:w-60 shrink-0 bg-[#070D17] border-b lg:border-b-0 lg:border-r border-slate-800 p-2 sm:p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto scrollbar-none">
               {[
                 { id: 'timings', icon: Clock, ur: 'اوقاتِ نماز و جمعہ', en: 'Namaz & Jumma' },
                 { id: 'analytics', icon: BarChart3, ur: 'وزیٹر اینالیٹکس', en: 'Visitor Analytics' },
                 { id: 'emergency', icon: Megaphone, ur: 'ہنگامی اعلانات و پش', en: 'Emergency Alerts' },
                 { id: 'pwa', icon: Smartphone, ur: 'PWA موبائل ایپ', en: 'PWA Management' },
+                { id: 'announcements', icon: Bell, ur: 'اعلانات و نوٹسز', en: 'Announcements' },
+                { id: 'events', icon: CalendarDays, ur: 'آئندہ پروگرامز', en: 'Upcoming Events' },
+                { id: 'madrasah', icon: GraduationCap, ur: 'دارالقرآن و کتب خانہ', en: 'Dar-ul-Quran' },
+                { id: 'donations', icon: HandHeart, ur: 'عطیات و مسجد آفس', en: 'Masjid Donations' },
+                { id: 'inquiries', icon: MessageSquare, ur: 'عوام کے پیغامات', en: 'Visitor Inquiries' },
                 { id: 'video', icon: Video, ur: 'ویڈیوز و لائیو', en: 'Videos & Live' },
                 { id: 'dars', icon: BookOpen, ur: 'درسِ قرآن و بیانات', en: 'Dars-e-Quran' },
                 { id: 'media', icon: ImageIcon, ur: 'تصاویر و پوسٹرز', en: 'Pictures & Media' },
-                { id: 'announcements', icon: Bell, ur: 'اعلانات و نوٹسز', en: 'Announcements' },
                 { id: 'presets', icon: Layers, ur: 'موسمی پری سیٹس', en: 'Seasonal Presets' },
                 { id: 'banner', icon: Sparkles, ur: 'الرٹ بینر', en: 'Alert Banner' },
               ].map((navItem) => {
@@ -888,8 +1103,8 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                     onClick={() => setActiveTab(navItem.id as any)}
                     className={`px-3 py-2.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 shrink-0 text-left ${
                       active
-                        ? 'bg-[#172033] text-[#D4AF6E] border border-[#D4AF6E]/50 shadow-sm'
-                        : 'text-slate-400 hover:text-white hover:bg-[#111827] border border-transparent'
+                        ? 'bg-[#101A2C] text-[#D4AF6E] border border-[#D4AF6E]/50 shadow-sm'
+                        : 'text-slate-400 hover:text-white hover:bg-[#0B1220] border border-transparent'
                     }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#D4AF6E]' : 'text-emerald-400/80'}`} />
@@ -903,7 +1118,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
             <div className="p-3 sm:p-5 space-y-4 flex-1 overflow-y-auto">
               {/* Notification Toast */}
               {savedToast && (
-                <div className="p-3.5 bg-emerald-950/95 border border-emerald-400/80 rounded-xl text-emerald-100 text-xs flex items-center justify-between shadow-lg shadow-emerald-950/60 animate-in fade-in slide-in-from-top-2">
+                <div className="p-3.5 bg-emerald-950/95 border border-emerald-400/80 rounded-xl text-emerald-100 text-xs flex items-center justify-between shadow-lg shadow-emerald-950/60">
                   <div className="flex items-center gap-2.5">
                     <div className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-400 flex items-center justify-center shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
@@ -923,7 +1138,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 bg-emerald-900/80 border border-emerald-600/60 px-2.5 py-1 rounded-lg">
-                    <Cloud className="w-3 h-3 text-emerald-300 animate-pulse" />
+                    <Cloud className="w-3 h-3 text-emerald-300" />
                     <span className="text-[10px] text-emerald-200 font-mono font-bold uppercase">
                       CLOUD SYNC
                     </span>
@@ -1470,7 +1685,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                   <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-between">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                        <span className="w-2 h-2 rounded-full bg-red-500" />
                         <span className="text-xs font-bold text-white block">
                           {isUrdu ? 'براہِ راست لائیو نشریات موڈ (Live Stream)' : 'Live Broadcast Stream Mode'}
                         </span>
@@ -2256,14 +2471,33 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                           <Edit2 className="w-4 h-4" />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteDars(prog.id)}
-                          className="p-1.5 rounded-lg bg-stone-800 hover:bg-rose-950 hover:text-rose-300 text-stone-300 transition-colors"
-                          title="Delete Dars"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {confirmDeleteDarsId === prog.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDarsConfirmed(prog.id)}
+                              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
+                            >
+                              {isUrdu ? 'تصدیق' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteDarsId(null)}
+                              className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                            >
+                              {isUrdu ? 'نہیں' : 'No'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteDarsId(prog.id)}
+                            className="p-1.5 rounded-lg bg-stone-800 hover:bg-rose-950 hover:text-rose-300 text-stone-300 transition-colors"
+                            title="Delete Dars"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -2449,7 +2683,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                           titleUr: '',
                           titleEn: '',
                           category: 'general',
-                          date: new Date().toISOString().split('T')[0],
+                          date: getKarachiDateKey(),
                           hijriDate: getAccurateHijriDate(new Date(), settings.hijriDateAdjustment || 0).formattedUr,
                           contentUr: '',
                           contentEn: '',
@@ -2598,49 +2832,90 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
                 {/* List of custom announcements */}
                 <div className="space-y-2.5">
-                  {(settings.customAnnouncements || []).map((ann) => (
-                    <div
-                      key={ann.id}
-                      className="p-3 rounded-xl bg-stone-950/90 border border-stone-800 hover:border-emerald-700/50 transition-all flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-white">
-                            {isUrdu ? ann.titleUr : ann.titleEn}
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-amber-300">
-                            {ann.category}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-stone-400 mt-0.5 line-clamp-1">
-                          {isUrdu ? ann.contentUr : ann.contentEn}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingAnnId(ann.id);
-                            setIsAddingNewAnn(false);
-                            setAnnForm(ann);
-                          }}
-                          className="p-1.5 rounded-lg bg-stone-800 hover:bg-emerald-950 hover:text-emerald-300 text-stone-300 transition-colors"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAnn(ann.id)}
-                          className="p-1.5 rounded-lg bg-stone-800 hover:bg-rose-950 hover:text-rose-300 text-stone-300 transition-colors"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                  {(settings.customAnnouncements || []).length === 0 ? (
+                    <div className="p-5 rounded-xl bg-[#070D17] border border-slate-800 text-center space-y-3">
+                      <p className="text-xs text-slate-400">
+                        {isUrdu
+                          ? 'اس وقت کوئی اعلان درج نہیں ہے۔ آپ نیا اعلان شامل کر سکتے ہیں یا نمونے کے اعلانات لوڈ کر سکتے ہیں۔'
+                          : 'No notices currently published. Add a new notice above or load sample notices.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            customAnnouncements: ANNOUNCEMENTS,
+                          }))
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-semibold"
+                      >
+                        {isUrdu ? 'نمونہ اعلانات لوڈ کریں' : 'Load Sample Notices'}
+                      </button>
                     </div>
-                  ))}
+                  ) : (
+                    (settings.customAnnouncements || []).map((ann) => (
+                      <div
+                        key={ann.id}
+                        className="p-3 rounded-xl bg-stone-950/90 border border-stone-800 hover:border-emerald-700/50 transition-all flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-white">
+                              {isUrdu ? ann.titleUr : ann.titleEn}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-amber-300">
+                              {ann.category}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-stone-400 mt-0.5 line-clamp-1">
+                            {isUrdu ? ann.contentUr : ann.contentEn}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAnnId(ann.id);
+                              setIsAddingNewAnn(false);
+                              setAnnForm(ann);
+                            }}
+                            className="p-1.5 rounded-lg bg-stone-800 hover:bg-emerald-950 hover:text-emerald-300 text-stone-300 transition-colors"
+                            title="Edit"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          {confirmDeleteAnnId === ann.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAnnConfirmed(ann.id)}
+                                className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
+                              >
+                                {isUrdu ? 'تصدیق' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteAnnId(null)}
+                                className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                              >
+                                {isUrdu ? 'نہیں' : 'No'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAnnId(ann.id)}
+                              className="p-1.5 rounded-lg bg-stone-800 hover:bg-rose-950 hover:text-rose-300 text-stone-300 transition-colors"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -2815,20 +3090,925 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
               </div>
             )}
 
-            {/* Bottom Action Footer (for site settings tabs) */}
-            {activeTab !== 'analytics' && activeTab !== 'pwa' && activeTab !== 'emergency' && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800">
-                <div className="flex items-center gap-2 w-full sm:w-auto">
+            {/* TAB: UPCOMING EVENTS MANAGEMENT */}
+            {activeTab === 'events' && (
+              <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <CalendarDays className="w-4 h-4 text-[#D4AF6E]" />
+                      <span>{isUrdu ? 'آئندہ مساجد پروگرامز و بیانات' : 'Upcoming Mosque Events & Programs'}</span>
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {isUrdu
+                        ? 'خصوصی بیانات، جمعہ پروگرام اور رمضان یا عید کے اجتماعات شامل یا ایڈٹ کریں۔'
+                        : 'Add or manage upcoming mosque lectures, Ramadan nights, and special community events.'}
+                    </p>
+                  </div>
+                  {!isAddingNewEvent && !editingEventId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingNewEvent(true);
+                        setEventForm({
+                          titleUr: '',
+                          titleEn: '',
+                          date: getKarachiDateKey(),
+                          hijriDate: getAccurateHijriDate(new Date(), settings.hijriDateAdjustment || 0).formattedUr,
+                          time: 'After Maghrib',
+                          locationUr: 'مرکزی نماز ہال',
+                          locationEn: 'Main Prayer Hall',
+                          speakerUr: 'حضرت مولانا یونس منصوری صاحب',
+                          speakerEn: 'Maulana Younus Mansori',
+                          category: 'bayan',
+                          descriptionUr: '',
+                          descriptionEn: '',
+                          imageUrl: '/images/jumma_minbar_bayan.jpg',
+                          active: true,
+                        });
+                      }}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{isUrdu ? 'نیا پروگرام شامل کریں' : 'Add Event'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {(isAddingNewEvent || editingEventId) && (
+                  <div className="p-4 rounded-xl bg-[#070D17] border border-[#D4AF6E]/40 space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <span className="text-xs font-bold text-[#D4AF6E]">
+                        {isAddingNewEvent
+                          ? isUrdu ? 'نیا پروگرام' : 'New Event'
+                          : isUrdu ? 'پروگرام میں ترمیم' : 'Edit Event'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingNewEvent(false);
+                          setEditingEventId(null);
+                          setEventForm({});
+                        }}
+                        className="text-slate-400 hover:text-white text-xs"
+                      >
+                        ✕ {isUrdu ? 'منسوخ' : 'Cancel'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Title (Urdu):</label>
+                        <input
+                          type="text"
+                          value={eventForm.titleUr || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, titleUr: e.target.value })}
+                          placeholder="خصوصی بیانِ سیرت النبی ﷺ"
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Title (English):</label>
+                        <input
+                          type="text"
+                          value={eventForm.titleEn || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, titleEn: e.target.value })}
+                          placeholder="Special Seerah Lecture"
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Date:</label>
+                        <input
+                          type="date"
+                          value={eventForm.date || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Time:</label>
+                        <input
+                          type="text"
+                          value={eventForm.time || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, time: e.target.value })}
+                          placeholder="After Isha (08:30 PM)"
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Speaker (Urdu):</label>
+                        <input
+                          type="text"
+                          value={eventForm.speakerUr || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, speakerUr: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Speaker (English):</label>
+                        <input
+                          type="text"
+                          value={eventForm.speakerEn || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, speakerEn: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Location (Urdu):</label>
+                        <input
+                          type="text"
+                          value={eventForm.locationUr || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, locationUr: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-300 mb-1">Category:</label>
+                        <select
+                          value={eventForm.category || 'bayan'}
+                          onChange={(e) => setEventForm({ ...eventForm, category: e.target.value as MosqueEventItem['category'] })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                        >
+                          <option value="bayan">Bayan / Lecture</option>
+                          <option value="dars">Dars-e-Quran</option>
+                          <option value="ramadan">Ramadan Program</option>
+                          <option value="jumma">Jumma Special</option>
+                          <option value="community">Community Gathering</option>
+                          <option value="general">General</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] text-slate-300 mb-1">Description (Urdu):</label>
+                        <textarea
+                          rows={2}
+                          value={eventForm.descriptionUr || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, descriptionUr: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] text-slate-300 mb-1">Description (English):</label>
+                        <textarea
+                          rows={2}
+                          value={eventForm.descriptionEn || ''}
+                          onChange={(e) => setEventForm({ ...eventForm, descriptionEn: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingNewEvent(false);
+                          setEditingEventId(null);
+                          setEventForm({});
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs"
+                      >
+                        {isUrdu ? 'منسوخ' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveEvent}
+                        className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs"
+                      >
+                        {isUrdu ? 'محفوظ کریں' : 'Save Event'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  {(settings.upcomingEvents || []).length === 0 ? (
+                    <div className="p-5 rounded-xl bg-[#070D17] border border-slate-800 text-center text-xs text-slate-400">
+                      {isUrdu ? 'کوئی آئندہ پروگرام درج نہیں ہے۔' : 'No upcoming events scheduled yet.'}
+                    </div>
+                  ) : (
+                    (settings.upcomingEvents || []).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="p-3 rounded-xl bg-[#070D17] border border-slate-800 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-white">
+                              {isUrdu ? ev.titleUr : ev.titleEn}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-[#101A2C] text-[#D4AF6E] border border-[#D4AF6E]/30 font-mono">
+                              {ev.date} • {ev.time}
+                            </span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                                ev.active ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {ev.active ? (isUrdu ? 'فعال' : 'Active') : (isUrdu ? 'بند' : 'Hidden')}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">
+                            {isUrdu ? ev.descriptionUr : ev.descriptionEn}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                upcomingEvents: (prev.upcomingEvents || []).map((item) =>
+                                  item.id === ev.id ? { ...item, active: !item.active } : item
+                                ),
+                              }))
+                            }
+                            className="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]"
+                          >
+                            {ev.active ? (isUrdu ? 'چھپائیں' : 'Hide') : (isUrdu ? 'دکھائیں' : 'Show')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingEventId(ev.id);
+                              setIsAddingNewEvent(false);
+                              setEventForm(ev);
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-emerald-950 text-slate-300 hover:text-emerald-300"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          {confirmDeleteEventId === ev.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteEventConfirmed(ev.id)}
+                                className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                              >
+                                {isUrdu ? 'تصدیق' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteEventId(null)}
+                                className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                              >
+                                {isUrdu ? 'نہیں' : 'No'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteEventId(ev.id)}
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB: DAR-UL-QURAN & MADRASAH MANAGEMENT */}
+            {activeTab === 'madrasah' && (
+              <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#070D17] border border-emerald-800/40 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <GraduationCap className="w-4 h-4 text-emerald-400" />
+                      <span>{isUrdu ? 'دارالقرآن و اسلامی کتب خانہ کی تفصیلات' : 'Dar-ul-Quran & Islamic Library Settings'}</span>
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Title (English):</label>
+                      <input
+                        type="text"
+                        value={madrasahData.titleEn}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, titleEn: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Title (Urdu):</label>
+                      <input
+                        type="text"
+                        value={madrasahData.titleUr}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, titleUr: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Timings (English):</label>
+                      <input
+                        type="text"
+                        value={madrasahData.timingsEn}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, timingsEn: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Timings (Urdu):</label>
+                      <input
+                        type="text"
+                        value={madrasahData.timingsUr}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, timingsUr: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Library Hours (English):</label>
+                      <input
+                        type="text"
+                        value={madrasahData.libraryHoursEn}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, libraryHoursEn: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Library Books Count & Contact:</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={madrasahData.libraryBooksCount}
+                          onChange={(e) =>
+                            setSettings((prev) => ({
+                              ...prev,
+                              madrasahInfo: { ...madrasahData, libraryBooksCount: e.target.value },
+                            }))
+                          }
+                          placeholder="2,500+"
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-mono"
+                        />
+                        <input
+                          type="text"
+                          value={madrasahData.contactPhone}
+                          onChange={(e) =>
+                            setSettings((prev) => ({
+                              ...prev,
+                              madrasahInfo: { ...madrasahData, contactPhone: e.target.value },
+                            }))
+                          }
+                          placeholder="03233469424"
+                          className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-mono"
+                        />
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-slate-300 mb-1">Admission Note (Urdu):</label>
+                      <textarea
+                        rows={2}
+                        value={madrasahData.admissionNoteUr}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, admissionNoteUr: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-slate-300 mb-1">Admission Note (English):</label>
+                      <textarea
+                        rows={2}
+                        value={madrasahData.admissionNoteEn}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            madrasahInfo: { ...madrasahData, admissionNoteEn: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Madrasah Programs List */}
+                <div className="p-3.5 rounded-xl bg-[#070D17] border border-slate-800 space-y-3">
+                  <h5 className="font-bold text-white text-xs">
+                    {isUrdu ? 'تعلیمی شعبہ جات (ناظرہ، تجوید، تفسیر)' : 'Active Curriculum Programs'}
+                  </h5>
+                  <div className="space-y-2">
+                    {madrasahData.programs.map((prog) => (
+                      <div
+                        key={prog.id}
+                        className="p-2.5 rounded-lg bg-[#101A2C] border border-slate-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-white block truncate">
+                            {isUrdu ? prog.titleUr : prog.titleEn}
+                          </span>
+                          <span className="text-[11px] text-slate-400 block truncate">
+                            {isUrdu ? prog.scheduleUr : prog.scheduleEn} • {isUrdu ? prog.instructorUr : prog.instructorEn}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                madrasahInfo: {
+                                  ...madrasahData,
+                                  programs: madrasahData.programs.map((p) =>
+                                    p.id === prog.id ? { ...p, active: !p.active } : p
+                                  ),
+                                },
+                              }))
+                            }
+                            className={`px-2 py-1 rounded text-[11px] font-bold ${
+                              prog.active ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {prog.active ? (isUrdu ? 'فعال' : 'Active') : (isUrdu ? 'بند' : 'Off')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                madrasahInfo: {
+                                  ...madrasahData,
+                                  programs: madrasahData.programs.filter((p) => p.id !== prog.id),
+                                },
+                              }))
+                            }
+                            className="p-1.5 rounded bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Quick Add Program */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800">
+                    <input
+                      type="text"
+                      placeholder="Program Title (En)"
+                      value={newMadrasahProg.titleEn}
+                      onChange={(e) => setNewMadrasahProg({ ...newMadrasahProg, titleEn: e.target.value })}
+                      className="px-2.5 py-1.5 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="عنوان اردو"
+                      value={newMadrasahProg.titleUr}
+                      onChange={(e) => setNewMadrasahProg({ ...newMadrasahProg, titleUr: e.target.value })}
+                      className="px-2.5 py-1.5 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newMadrasahProg.titleEn && !newMadrasahProg.titleUr) return;
+                        setSettings((prev) => ({
+                          ...prev,
+                          madrasahInfo: {
+                            ...madrasahData,
+                            programs: [
+                              ...madrasahData.programs,
+                              {
+                                id: `prog-${Date.now()}`,
+                                titleEn: newMadrasahProg.titleEn || newMadrasahProg.titleUr,
+                                titleUr: newMadrasahProg.titleUr || newMadrasahProg.titleEn,
+                                scheduleEn: newMadrasahProg.scheduleEn || 'Daily Schedule',
+                                scheduleUr: newMadrasahProg.scheduleUr || 'روزانہ شیڈول',
+                                instructorEn: newMadrasahProg.instructorEn || 'Dar-ul-Quran Faculty',
+                                instructorUr: newMadrasahProg.instructorUr || 'اساتذہ دارالقرآن',
+                                active: true,
+                              },
+                            ],
+                          },
+                        }));
+                        setNewMadrasahProg({
+                          titleEn: '',
+                          titleUr: '',
+                          scheduleEn: '',
+                          scheduleUr: '',
+                          instructorEn: '',
+                          instructorUr: '',
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold flex items-center justify-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{isUrdu ? 'پروگرام شامل کریں' : 'Add Program'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: MASJID DONATIONS OFFICE SETTINGS */}
+            {activeTab === 'donations' && (
+              <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#070D17] border border-[#D4AF6E]/40 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <HandHeart className="w-4 h-4 text-[#D4AF6E]" />
+                      <span>{isUrdu ? 'عطیات و مسجد آفس کی تفصیلات' : 'Masjid Office Donations Configuration'}</span>
+                    </h4>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-mono">
+                      Masjid Office Only
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Office Title (English):</label>
+                      <input
+                        type="text"
+                        value={donationData.officeTitleEn}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            donationInfo: { ...donationData, officeTitleEn: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Office Title (Urdu):</label>
+                      <input
+                        type="text"
+                        value={donationData.officeTitleUr}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            donationInfo: { ...donationData, officeTitleUr: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Office Hours (English):</label>
+                      <input
+                        type="text"
+                        value={donationData.officeHoursEn}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            donationInfo: { ...donationData, officeHoursEn: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">Donation Helpline Number:</label>
+                      <input
+                        type="text"
+                        value={donationData.helplineNumber}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            donationInfo: { ...donationData, helplineNumber: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-mono"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-slate-300 mb-1">Transparency Policy Note (Urdu):</label>
+                      <textarea
+                        rows={2}
+                        value={donationData.policyNoteUr}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            donationInfo: { ...donationData, policyNoteUr: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Official Donation Categories */}
+                <div className="p-3.5 rounded-xl bg-[#070D17] border border-slate-800 space-y-3">
+                  <h5 className="font-bold text-white text-xs">
+                    {isUrdu ? 'عطیات کے مستند شعبہ جات' : 'Official Donation Categories'}
+                  </h5>
+                  <div className="space-y-2">
+                    {donationData.categories.map((cat: DonationCategoryConfig) => (
+                      <div
+                        key={cat.id}
+                        className="p-2.5 rounded-lg bg-[#101A2C] border border-slate-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-white block truncate">
+                            {isUrdu ? cat.titleUr : cat.titleEn}
+                          </span>
+                          <span className="text-[11px] text-slate-400 block truncate">
+                            {isUrdu ? cat.descriptionUr : cat.descriptionEn}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSettings((prev) => ({
+                              ...prev,
+                              donationInfo: {
+                                ...donationData,
+                                categories: donationData.categories.map((c) =>
+                                  c.id === cat.id ? { ...c, active: !c.active } : c
+                                ),
+                              },
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold shrink-0 ${
+                            cat.active ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {cat.active ? (isUrdu ? 'فعال' : 'Active') : (isUrdu ? 'غیر فعال' : 'Off')}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800">
+                    <input
+                      type="text"
+                      placeholder="Category (En)"
+                      value={newDonationCat.titleEn}
+                      onChange={(e) => setNewDonationCat({ ...newDonationCat, titleEn: e.target.value })}
+                      className="px-2.5 py-1.5 bg-[#101A2C] border border-slate-700 rounded-lg text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="شعبہ عنوان اردو"
+                      value={newDonationCat.titleUr}
+                      onChange={(e) => setNewDonationCat({ ...newDonationCat, titleUr: e.target.value })}
+                      className="px-2.5 py-1.5 bg-[#101A2C] border border-slate-700 rounded-lg text-white font-urdu text-right"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newDonationCat.titleEn && !newDonationCat.titleUr) return;
+                        setSettings((prev) => ({
+                          ...prev,
+                          donationInfo: {
+                            ...donationData,
+                            categories: [
+                              ...donationData.categories,
+                              {
+                                id: `cat-${Date.now()}`,
+                                titleEn: newDonationCat.titleEn || newDonationCat.titleUr,
+                                titleUr: newDonationCat.titleUr || newDonationCat.titleEn,
+                                descriptionEn: newDonationCat.descriptionEn || 'Official Masjid Office contribution category.',
+                                descriptionUr: newDonationCat.descriptionUr || 'مسجد کے دفتر میں باقاعدہ رسید کے ساتھ جمع کرایا جانے والا شعبہ۔',
+                                active: true,
+                              },
+                            ],
+                          },
+                        }));
+                        setNewDonationCat({ titleEn: '', titleUr: '', descriptionEn: '', descriptionUr: '' });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold flex items-center justify-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{isUrdu ? 'شعبہ شامل کریں' : 'Add Category'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: VISITOR INQUIRIES (SQLite persisted) */}
+            {activeTab === 'inquiries' && (
+              <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#070D17] border border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-[#D4AF6E]" />
+                      <span>{isUrdu ? 'وزیٹر پیغامات اور استفسارات' : 'Visitor Inquiries & Feedback'}</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {isUrdu
+                        ? 'ویب سائٹ کے رابطہ فارم سے موصول ہونے والے تمام پیغامات'
+                        : 'Messages submitted from the mosque contact & inquiry desk'}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    disabled={isPublishing}
-                    onClick={handleReset}
-                    className="px-3 py-2 bg-stone-800 hover:bg-rose-950/80 hover:text-rose-300 text-stone-300 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-stone-700 hover:border-rose-800 disabled:opacity-50"
-                    title="Reset timings to mosque defaults"
+                    onClick={() => loadInquiries()}
+                    className="px-3 py-1.5 rounded-lg bg-[#101A2C] hover:bg-slate-800 text-slate-200 border border-slate-700 flex items-center gap-1.5 font-semibold"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{isUrdu ? 'ڈیفالٹ پر ری سیٹ' : 'Reset Defaults'}</span>
+                    <RefreshCw className={`w-3.5 h-3.5 ${inquiriesLoading ? 'animate-spin text-emerald-400' : ''}`} />
+                    <span>{isUrdu ? 'ریفریش' : 'Refresh'}</span>
                   </button>
+                </div>
+
+                {inquiriesError && (
+                  <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-700/60 text-rose-200">
+                    {inquiriesError}
+                  </div>
+                )}
+
+                {inquiriesLoading && inquiries.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400">
+                    {isUrdu ? 'پیغامات لوڈ ہو رہے ہیں...' : 'Loading inquiries...'}
+                  </div>
+                ) : inquiries.length === 0 ? (
+                  <div className="p-8 rounded-xl bg-[#070D17] border border-slate-800 text-center text-slate-400">
+                    {isUrdu ? 'ابھی تک کوئی پیغام موصول نہیں ہوا۔' : 'No visitor inquiries received yet.'}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {inquiries.map((inq) => (
+                      <div
+                        key={inq.id}
+                        className="p-3.5 rounded-xl bg-[#070D17] border border-slate-800 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-white text-sm">{inq.name}</span>
+                              {inq.phone && (
+                                <span className="text-[11px] text-emerald-300 font-mono flex items-center gap-1">
+                                  <Phone className="w-3 h-3" />
+                                  {inq.phone}
+                                </span>
+                              )}
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold uppercase ${
+                                  inq.status === 'resolved'
+                                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
+                                    : inq.status === 'reviewed'
+                                    ? 'bg-amber-950 text-amber-300 border border-amber-700/60'
+                                    : 'bg-sky-950 text-sky-300 border border-sky-700/60'
+                                }`}
+                              >
+                                {inq.status}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#D4AF6E] font-semibold mt-0.5">
+                              {inq.subject}
+                            </div>
+                          </div>
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            {new Date(inq.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line bg-[#101A2C]/60 p-2.5 rounded-lg border border-slate-800/80">
+                          {inq.message}
+                        </p>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {(['new', 'reviewed', 'resolved'] as const).map((st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateInquiry(inq.id, st, inquiryNotesDraft[inq.id])
+                                }
+                                className={`px-2.5 py-1 rounded text-[11px] font-semibold capitalize ${
+                                  inq.status === st
+                                    ? 'bg-emerald-600 text-slate-950 font-bold'
+                                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                }`}
+                              >
+                                {st}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-1 min-w-[200px] max-w-md">
+                            <input
+                              type="text"
+                              value={inquiryNotesDraft[inq.id] ?? ''}
+                              onChange={(e) =>
+                                setInquiryNotesDraft((prev) => ({
+                                  ...prev,
+                                  [inq.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={isUrdu ? 'انتظامی نوٹ...' : 'Admin note...'}
+                              className="flex-1 px-2.5 py-1 bg-[#101A2C] border border-slate-700 rounded text-white text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateInquiry(inq.id, inq.status, inquiryNotesDraft[inq.id])
+                              }
+                              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-emerald-900 text-emerald-300 text-[11px] font-semibold"
+                            >
+                              {isUrdu ? 'محفوظ' : 'Save'}
+                            </button>
+                            {confirmDeleteInquiryId === inq.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteInquiryConfirmed(inq.id)}
+                                  className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-bold"
+                                >
+                                  {isUrdu ? 'تصدیق' : 'Confirm'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteInquiryId(null)}
+                                  className="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]"
+                                >
+                                  {isUrdu ? 'نہیں' : 'No'}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteInquiryId(inq.id)}
+                                className="p-1.5 rounded bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300"
+                                title="Delete Inquiry"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Bottom Action Footer (for site settings tabs) */}
+            {activeTab !== 'analytics' &&
+              activeTab !== 'pwa' &&
+              activeTab !== 'emergency' &&
+              activeTab !== 'inquiries' && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800">
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  {confirmReset ? (
+                    <div className="flex items-center gap-1.5 bg-rose-950/70 border border-rose-700/70 px-2.5 py-1.5 rounded-xl">
+                      <span className="text-[11px] text-rose-200 font-semibold">
+                        {isUrdu ? 'ری سیٹ کی تصدیق؟' : 'Reset all to defaults?'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isPublishing}
+                        onClick={handleResetConfirmed}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
+                      >
+                        {isUrdu ? 'جی ہاں' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                      >
+                        {isUrdu ? 'نہیں' : 'Cancel'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isPublishing}
+                      onClick={() => setConfirmReset(true)}
+                      className="px-3 py-2 bg-stone-800 hover:bg-rose-950/80 hover:text-rose-300 text-stone-300 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-stone-700 hover:border-rose-800 disabled:opacity-50"
+                      title="Reset timings to mosque defaults"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{isUrdu ? 'ڈیفالٹ پر ری سیٹ' : 'Reset Defaults'}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -2917,7 +4097,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                   type="url"
                   value={customImageUrl}
                   onChange={(e) => setCustomImageUrl(e.target.value)}
-                  placeholder="https://images.unsplash.com/... or any image URL"
+                  placeholder="/images/hero_masjid_sanctuary.jpg or direct image URL"
                   className="flex-1 px-3 py-2 bg-stone-950 border border-stone-700 rounded-lg text-white text-xs focus:border-amber-400 focus:outline-none"
                 />
                 <button

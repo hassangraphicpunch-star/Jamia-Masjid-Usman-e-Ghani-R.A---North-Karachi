@@ -110,7 +110,7 @@ export interface PrayerRestrictionStatus {
   id: 'sunrise' | 'zawal';
   nameEn: string;
   nameUr: string;
-  shortNoticeEn: string; // e.g. "Sunrise: Namaz parhna  mana hai."
+  shortNoticeEn: string; // e.g. "Sunrise: Namaz parhna mana hai."
   shortNoticeUr: string; // e.g. "طلوعِ آفتاب: نماز پڑھنا منع ہے۔"
   status: 'active' | 'approaching' | 'ended' | 'upcoming';
   statusLabelEn: string; // "Restriction Active", "Restriction Approaching", "Restriction Ended", "Next Restriction"
@@ -187,6 +187,92 @@ export interface AdminPrayerSettings {
   madhab?: 'Hanafi' | 'Shafi';
   // Hijri Date adjustment for local moon-sighting authority announcements (-1, 0, +1 day)
   hijriDateAdjustment?: number;
+  // Admin-editable Upcoming Events, Madrasah & Donations info
+  upcomingEvents?: MosqueEventItem[];
+  madrasahInfo?: MadrasahInfo;
+  donationInfo?: DonationOfficeInfo;
+}
+
+export interface MosqueEventItem {
+  id: string;
+  titleEn: string;
+  titleUr: string;
+  date: string;
+  hijriDate?: string;
+  time?: string;
+  locationEn: string;
+  locationUr: string;
+  speakerEn?: string;
+  speakerUr?: string;
+  category: 'bayan' | 'dars' | 'ramadan' | 'jumma' | 'community' | 'general';
+  descriptionEn: string;
+  descriptionUr: string;
+  imageUrl?: string;
+  active: boolean;
+}
+
+export interface MadrasahInfo {
+  titleEn: string;
+  titleUr: string;
+  subtitleEn: string;
+  subtitleUr: string;
+  descriptionEn: string;
+  descriptionUr: string;
+  timingsEn: string;
+  timingsUr: string;
+  libraryHoursEn: string;
+  libraryHoursUr: string;
+  libraryBooksCount: string;
+  programs: Array<{
+    id: string;
+    titleEn: string;
+    titleUr: string;
+    scheduleEn: string;
+    scheduleUr: string;
+    instructorEn: string;
+    instructorUr: string;
+    active: boolean;
+  }>;
+  admissionNoteEn: string;
+  admissionNoteUr: string;
+  contactPhone: string;
+  imageUrl?: string;
+}
+
+export interface DonationCategoryConfig {
+  id: string;
+  titleEn: string;
+  titleUr: string;
+  descriptionEn: string;
+  descriptionUr: string;
+  active: boolean;
+}
+
+export interface DonationOfficeInfo {
+  officeTitleEn: string;
+  officeTitleUr: string;
+  officeHoursEn: string;
+  officeHoursUr: string;
+  addressEn: string;
+  addressUr: string;
+  helplineNumber: string;
+  supervisionEn: string;
+  supervisionUr: string;
+  policyNoteEn: string;
+  policyNoteUr: string;
+  categories: DonationCategoryConfig[];
+}
+
+export interface VisitorInquiryItem {
+  id: string;
+  name: string;
+  phone: string;
+  subject: string;
+  message: string;
+  status: 'new' | 'reviewed' | 'resolved';
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PrayerCalculationMethod {

@@ -11,6 +11,7 @@
  * 6. Islamic / Hijri date calculation transitioning daily at Maghrib (sunset)
  */
 import * as Astronomy from 'astronomy-engine';
+import { getKarachiDayOfYear, getKarachiParts, makeKarachiDate } from '../utils/karachiTime';
 
 export type MoonPhaseType =
   | 'new_moon'
@@ -516,9 +517,7 @@ export function calculateSolarNoon(
   targetDate: Date = new Date(),
   lng: number = 67.0673
 ): string {
-  const startOfYear = new Date(targetDate.getFullYear(), 0, 0);
-  const diff = targetDate.getTime() - startOfYear.getTime();
-  const dayOfYear = Math.floor(diff / 86400000);
+  const dayOfYear = getKarachiDayOfYear(targetDate);
   const b = (2 * Math.PI * (dayOfYear - 81)) / 365;
   const eotMinutes = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
   const meridianOffsetMinutes = (75 - lng) * 4;
@@ -709,9 +708,9 @@ export function getMonthMoonCalendar(
   monthNameUr: string;
 } {
   const observer = new Astronomy.Observer(coords.lat, coords.lng, 20);
-  const daysInMonth = new Date(year, monthIndex, 0).getDate();
-  const firstDay = new Date(Date.UTC(year, monthIndex - 1, 1, 7, 0, 0));
-  const firstDayWeekday = new Date(year, monthIndex - 1, 1).getDay();
+  const daysInMonth = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate();
+  const firstDay = makeKarachiDate(year, monthIndex - 1, 1, 12, 0, 0);
+  const firstDayWeekday = getKarachiParts(firstDay).weekdayIndex;
 
   const monthNamesEn = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -727,20 +726,11 @@ export function getMonthMoonCalendar(
   // Map primary phase by calendar date in Karachi
   const primaryPhaseByDate: Record<number, PrimaryPhaseEvent> = {};
   primaryPhases.forEach((p) => {
-    const kDay = parseInt(
-      new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Karachi', day: 'numeric' }).format(p.date),
-      10
-    );
+    const kDay = getKarachiParts(p.date).day;
     primaryPhaseByDate[kDay] = p;
   });
 
-  const now = new Date();
-  const nowDayStr = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Karachi',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  }).format(now);
+  const nowDayStr = getKarachiParts(new Date()).dateKey;
 
   const days: DailyCalendarDay[] = [];
 
@@ -748,17 +738,12 @@ export function getMonthMoonCalendar(
   const weekdaysUr = ['اتوار', 'پیر', 'منگل', 'بدھ', 'جمعرات', 'جمعہ', 'ہفتہ'];
 
   for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
-    // 12:00 PM local Karachi time (UTC+5 -> 07:00 UTC)
-    const calDate = new Date(Date.UTC(year, monthIndex - 1, dayNum, 7, 0, 0));
-    const dayStr = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Karachi',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-    }).format(calDate);
+    // 12:00 PM local Karachi time
+    const calDate = makeKarachiDate(year, monthIndex - 1, dayNum, 12, 0, 0);
+    const calParts = getKarachiParts(calDate);
 
-    const isToday = dayStr === nowDayStr;
-    const weekdayIdx = new Date(year, monthIndex - 1, dayNum).getDay();
+    const isToday = calParts.dateKey === nowDayStr;
+    const weekdayIdx = calParts.weekdayIndex;
 
     const rawPhaseAngle = Astronomy.MoonPhase(calDate);
     const phaseAngle = ((rawPhaseAngle % 360) + 360) % 360;
@@ -854,7 +839,8 @@ export function calculateMoonPhase(
   const ageDays = Math.round(phaseRatio * synodicMonthDays * 10) / 10;
 
   // 4. Moonrise and Moonset for Karachi
-  const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
+  const pkt = getKarachiParts(targetDate);
+  const startOfDay = makeKarachiDate(pkt.year, pkt.monthIndex, pkt.day, 0, 0, 0);
   const riseSearch = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, +1, startOfDay, 1.5);
   const setSearch = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, -1, startOfDay, 1.5);
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Language } from '../types';
 import { MOSQUE_INFO } from '../data/mockData';
+import { getKarachiParts } from '../utils/karachiTime';
 
 interface FooterProps {
   language: Language;
@@ -84,6 +85,14 @@ export const Footer: React.FC<FooterProps> = ({
                   className="hover:text-emerald-400 transition-colors"
                 >
                   {isUrdu ? 'اوقاتِ نماز (حنفی)' : 'Prayer Timings (Hanafi)'}
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => onNavigate('video-gallery')}
+                  className="hover:text-emerald-400 transition-colors"
+                >
+                  {isUrdu ? 'ویڈیوز و بیانات' : 'Videos & Khutbah Archive'}
                 </button>
               </li>
               <li>
@@ -209,7 +218,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Bottom Bar with Copyright & Scroll to Top */}
         <div className="pt-6 border-t border-stone-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-400">
           <p>
-            © {new Date().getFullYear()} {MOSQUE_INFO.nameEn}. ST-11 Sector 5-A/1 North Karachi. All rights reserved.
+            © {getKarachiParts(new Date()).year} {MOSQUE_INFO.nameEn}. ST-11 Sector 5-A/1 North Karachi. All rights reserved.
           </p>
 
           <div className="flex items-center gap-4">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   Language,
   PrayerTimesApiResponse,
@@ -23,20 +23,41 @@ import { DailyWisdomAndTasbih } from './components/DailyWisdomAndTasbih';
 import { QiblaAndLocation } from './components/QiblaAndLocation';
 import { DonationAndBank } from './components/DonationAndBank';
 import { Footer } from './components/Footer';
-import { MonthlyTimetableModal } from './components/MonthlyTimetableModal';
-import { AdminPortalModal } from './components/AdminPortalModal';
-import { AzanPlayerModal } from './components/AzanPlayerModal';
 import { AzanPlayingBanner } from './components/AzanPlayingBanner';
 import { IqamahAlertBanner } from './components/IqamahAlertBanner';
 import { NotificationBanner } from './components/NotificationBanner';
-import { NotificationModal } from './components/NotificationModal';
-import { RamadanCalendarModal } from './components/RamadanCalendarModal';
-import { QuranModal } from './components/QuranModal';
-import { MasnoonDuasModal } from './components/MasnoonDuasModal';
-import { PrayerMethodsModal } from './components/PrayerMethodsModal';
-import { KarachiWeatherModal } from './components/KarachiWeatherModal';
-import { MosqueChatbot } from './components/MosqueChatbot';
 import { fetchKarachiWeather, KarachiWeatherData, getFallbackKarachiWeather } from './services/weatherService';
+
+const MonthlyTimetableModal = lazy(() =>
+  import('./components/MonthlyTimetableModal').then((m) => ({ default: m.MonthlyTimetableModal }))
+);
+const AdminPortalModal = lazy(() =>
+  import('./components/AdminPortalModal').then((m) => ({ default: m.AdminPortalModal }))
+);
+const AzanPlayerModal = lazy(() =>
+  import('./components/AzanPlayerModal').then((m) => ({ default: m.AzanPlayerModal }))
+);
+const NotificationModal = lazy(() =>
+  import('./components/NotificationModal').then((m) => ({ default: m.NotificationModal }))
+);
+const RamadanCalendarModal = lazy(() =>
+  import('./components/RamadanCalendarModal').then((m) => ({ default: m.RamadanCalendarModal }))
+);
+const QuranModal = lazy(() =>
+  import('./components/QuranModal').then((m) => ({ default: m.QuranModal }))
+);
+const MasnoonDuasModal = lazy(() =>
+  import('./components/MasnoonDuasModal').then((m) => ({ default: m.MasnoonDuasModal }))
+);
+const PrayerMethodsModal = lazy(() =>
+  import('./components/PrayerMethodsModal').then((m) => ({ default: m.PrayerMethodsModal }))
+);
+const KarachiWeatherModal = lazy(() =>
+  import('./components/KarachiWeatherModal').then((m) => ({ default: m.KarachiWeatherModal }))
+);
+const MosqueChatbot = lazy(() =>
+  import('./components/MosqueChatbot').then((m) => ({ default: m.MosqueChatbot }))
+);
 import { initPermanentDarkTheme } from './services/skyThemeService';
 import { usePWA } from './hooks/usePWA';
 import { trackPageView, sendHeartbeat } from './services/analyticsClient';
@@ -439,6 +460,7 @@ export default function App() {
             {/* 4. Mosque Facilities & Dar-ul-Quran Maktab */}
             <ServicesFacilities
               language={language}
+              adminSettings={adminSettings}
             />
 
             {/* 5. Daily Quran/Hadith Wisdom & Interactive Digital Tasbih */}
@@ -456,6 +478,7 @@ export default function App() {
         {/* 7. Transparent Donation & Mosque Leadership Committee */}
         <DonationAndBank
           language={language}
+          adminSettings={adminSettings}
         />
       </main>
 
@@ -466,108 +489,128 @@ export default function App() {
         onOpenAdminModal={() => setAdminModalOpen(true)}
       />
 
-      {/* Monthly Printable Timetable Modal */}
-      <MonthlyTimetableModal
-        isOpen={monthlyModalOpen}
-        onClose={() => setMonthlyModalOpen(false)}
-        language={language}
-        adminSettings={adminSettings}
-      />
+      <Suspense fallback={null}>
+        {/* Monthly Printable Timetable Modal */}
+        {monthlyModalOpen && (
+          <MonthlyTimetableModal
+            isOpen={monthlyModalOpen}
+            onClose={() => setMonthlyModalOpen(false)}
+            language={language}
+            adminSettings={adminSettings}
+          />
+        )}
 
-      {/* Admin Namaz & Notice Portal Modal */}
-      <AdminPortalModal
-        isOpen={adminModalOpen}
-        onClose={() => setAdminModalOpen(false)}
-        language={language}
-        onSettingsSaved={(newSettings) => {
-          setAdminSettings({ ...newSettings });
-          if (newSettings.calculationMethod) {
-            setCalculationMethod(newSettings.calculationMethod);
-            loadTimings(newSettings.calculationMethod, newSettings.madhab);
-          }
-        }}
-        initialAuthToken={restoredAuthToken}
-        onAuthTokenChange={(token) => {
-          setRestoredAuthToken(token);
-          setIsAdminAuthenticated(Boolean(token));
-        }}
-        onAuthSessionChange={setIsAdminAuthenticated}
-        onUnsavedChangesChange={setHasUnsavedAdminChanges}
-        isAppInstalled={pwa.isInstalled}
-        canTriggerInstall={pwa.isInstallable}
-        onTriggerInstall={() => {
-          pwa.triggerInstallPrompt();
-        }}
-      />
+        {/* Admin Namaz & Notice Portal Modal */}
+        {adminModalOpen && (
+          <AdminPortalModal
+            isOpen={adminModalOpen}
+            onClose={() => setAdminModalOpen(false)}
+            language={language}
+            onSettingsSaved={(newSettings) => {
+              setAdminSettings({ ...newSettings });
+              if (newSettings.calculationMethod) {
+                setCalculationMethod(newSettings.calculationMethod);
+                loadTimings(newSettings.calculationMethod, newSettings.madhab);
+              }
+            }}
+            initialAuthToken={restoredAuthToken}
+            onAuthTokenChange={(token) => {
+              setRestoredAuthToken(token);
+              setIsAdminAuthenticated(Boolean(token));
+            }}
+            onAuthSessionChange={setIsAdminAuthenticated}
+            onUnsavedChangesChange={setHasUnsavedAdminChanges}
+            isAppInstalled={pwa.isInstalled}
+            canTriggerInstall={pwa.isInstallable}
+            onTriggerInstall={() => {
+              pwa.triggerInstallPrompt();
+            }}
+          />
+        )}
 
-      {/* Azan Voice Player & Post-Azan Dua Modal */}
-      <AzanPlayerModal
-        isOpen={azanModalOpen}
-        onClose={() => setAzanModalOpen(false)}
-        language={language}
-        initialPrayerId={selectedAzanPrayer}
-      />
+        {/* Azan Voice Player & Post-Azan Dua Modal */}
+        {azanModalOpen && (
+          <AzanPlayerModal
+            isOpen={azanModalOpen}
+            onClose={() => setAzanModalOpen(false)}
+            language={language}
+            initialPrayerId={selectedAzanPrayer}
+          />
+        )}
 
-      {/* Mosque Notification & Announcement Center Modal */}
-      <NotificationModal
-        isOpen={notificationModalOpen}
-        onClose={() => setNotificationModalOpen(false)}
-        language={language}
-      />
+        {/* Mosque Notification & Announcement Center Modal */}
+        {notificationModalOpen && (
+          <NotificationModal
+            isOpen={notificationModalOpen}
+            onClose={() => setNotificationModalOpen(false)}
+            language={language}
+          />
+        )}
 
-      {/* Official Ramadan 2027 Calendar Modal */}
-      <RamadanCalendarModal
-        isOpen={ramadanModalOpen}
-        onClose={() => setRamadanModalOpen(false)}
-        language={language}
-        adminSettings={adminSettings}
-      />
+        {/* Official Ramadan 2027 Calendar Modal */}
+        {ramadanModalOpen && (
+          <RamadanCalendarModal
+            isOpen={ramadanModalOpen}
+            onClose={() => setRamadanModalOpen(false)}
+            language={language}
+            adminSettings={adminSettings}
+          />
+        )}
 
-      {/* The Holy Quran - 114 Surahs, 6236 Verses, 13 Reciters & Translations */}
-      <QuranModal
-        isOpen={quranModalOpen}
-        onClose={() => setQuranModalOpen(false)}
-        language={language}
-      />
+        {/* The Holy Quran - 114 Surahs, 6236 Verses, 13 Reciters & Translations */}
+        {quranModalOpen && (
+          <QuranModal
+            isOpen={quranModalOpen}
+            onClose={() => setQuranModalOpen(false)}
+            language={language}
+          />
+        )}
 
-      {/* Hisn-ul-Muslim: 126 Masnoon Duas (27 Categories) */}
-      <MasnoonDuasModal
-        isOpen={duasModalOpen}
-        onClose={() => setDuasModalOpen(false)}
-        language={language}
-      />
+        {/* Hisn-ul-Muslim: 126 Masnoon Duas (27 Categories) */}
+        {duasModalOpen && (
+          <MasnoonDuasModal
+            isOpen={duasModalOpen}
+            onClose={() => setDuasModalOpen(false)}
+            language={language}
+          />
+        )}
 
-      {/* Global Prayer Calculation Methods & Juristic Standards Modal (28 Methods) */}
-      <PrayerMethodsModal
-        isOpen={prayerMethodsModalOpen}
-        onClose={() => setPrayerMethodsModalOpen(false)}
-        language={language}
-        currentMethod={calculationMethod}
-        onSelectMethod={handleSelectMethod}
-      />
+        {/* Global Prayer Calculation Methods & Juristic Standards Modal (28 Methods) */}
+        {prayerMethodsModalOpen && (
+          <PrayerMethodsModal
+            isOpen={prayerMethodsModalOpen}
+            onClose={() => setPrayerMethodsModalOpen(false)}
+            language={language}
+            currentMethod={calculationMethod}
+            onSelectMethod={handleSelectMethod}
+          />
+        )}
 
-      {/* Live Karachi Weather & 5-Day Forecast Modal */}
-      <KarachiWeatherModal
-        isOpen={weatherModalOpen}
-        onClose={() => setWeatherModalOpen(false)}
-        language={language}
-        weatherData={weatherData}
-        onRefreshWeather={loadWeather}
-        isRefreshing={isWeatherRefreshing}
-        initialTab={weatherModalTab}
-        adminSettings={adminSettings}
-      />
+        {/* Live Karachi Weather & 5-Day Forecast Modal */}
+        {weatherModalOpen && (
+          <KarachiWeatherModal
+            isOpen={weatherModalOpen}
+            onClose={() => setWeatherModalOpen(false)}
+            language={language}
+            weatherData={weatherData}
+            onRefreshWeather={loadWeather}
+            isRefreshing={isWeatherRefreshing}
+            initialTab={weatherModalTab}
+            adminSettings={adminSettings}
+          />
+        )}
 
-      {/* Floating & Mobile Bottom-Sheet Mosque Chatbot */}
-      <MosqueChatbot
-        language={language}
-        adminSettings={adminSettings}
-        prayerData={prayerData}
-        weatherData={weatherData}
-        onOpenMonthlyModal={() => setMonthlyModalOpen(true)}
-        onOpenWeatherModal={() => setWeatherModalOpen(true)}
-        onOpenRamadanModal={() => setRamadanModalOpen(true)}
-      />
+        {/* Floating & Mobile Bottom-Sheet Mosque Chatbot */}
+        <MosqueChatbot
+          language={language}
+          adminSettings={adminSettings}
+          prayerData={prayerData}
+          weatherData={weatherData}
+          onOpenMonthlyModal={() => setMonthlyModalOpen(true)}
+          onOpenWeatherModal={() => setWeatherModalOpen(true)}
+          onOpenRamadanModal={() => setRamadanModalOpen(true)}
+        />
+      </Suspense>
 
       {/* PWA Install Prompt (Android, Desktop, iOS Safari guided) */}
       <PWAInstallPrompt

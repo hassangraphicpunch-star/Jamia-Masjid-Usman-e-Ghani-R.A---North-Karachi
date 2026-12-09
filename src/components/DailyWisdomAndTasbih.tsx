@@ -168,28 +168,25 @@ export const DailyWisdomAndTasbih: React.FC<DailyWisdomAndTasbihProps> = ({
     }
   };
 
-  const handleShareWhatsApp = () => {
-    const text = isUrdu
-      ? `*${activeItem.type === 'ayah' ? 'قرآنی آیت' : 'حدیثِ مبارکہ'}*\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `${activeItem.arabic}\n\n` +
-        `"${activeItem.translationUr}"\n\n` +
-        `*حوالہ:* ${activeItem.referenceUr}\n` +
-        (activeItem.narratorUr ? `*روایت:* ${activeItem.narratorUr}\n` : '') +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `جامع مسجد عثمان غنی، سیکٹر 5-اے/1 نارتھ کراچی • واٹس ایپ: 03233469424`
-      : `*${activeItem.type === 'ayah' ? 'Quranic Ayah' : 'Prophetic Hadith'}*\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `${activeItem.arabic}\n\n` +
-        `"${activeItem.translationEn}"\n\n` +
-        `*Reference:* ${activeItem.referenceEn}\n` +
-        (activeItem.narratorEn ? `*Narrator:* ${activeItem.narratorEn}\n` : '') +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `Jamia Masjid Usman-e-Ghani, ST-11 Sector 5-A/1 North Karachi • WhatsApp: 03233469424`;
+  const whatsappShareText = isUrdu
+    ? `*${activeItem.type === 'ayah' ? 'قرآنی آیت' : 'حدیثِ مبارکہ'}*\n` +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `${activeItem.arabic}\n\n` +
+      `"${activeItem.translationUr}"\n\n` +
+      `*حوالہ:* ${activeItem.referenceUr}\n` +
+      (activeItem.narratorUr ? `*روایت:* ${activeItem.narratorUr}\n` : '') +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `جامع مسجد عثمان غنی، سیکٹر 5-اے/1 نارتھ کراچی • واٹس ایپ: 03233469424`
+    : `*${activeItem.type === 'ayah' ? 'Quranic Ayah' : 'Prophetic Hadith'}*\n` +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `${activeItem.arabic}\n\n` +
+      `"${activeItem.translationEn}"\n\n` +
+      `*Reference:* ${activeItem.referenceEn}\n` +
+      (activeItem.narratorEn ? `*Narrator:* ${activeItem.narratorEn}\n` : '') +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `Jamia Masjid Usman-e-Ghani, ST-11 Sector 5-A/1 North Karachi • WhatsApp: 03233469424`;
 
-    const encoded = encodeURIComponent(text);
-    window.open(`https://wa.me/923233469424?text=${encoded}`, '_blank');
-  };
+  const whatsappShareUrl = `https://wa.me/923233469424?text=${encodeURIComponent(whatsappShareText)}`;
 
   const progressPercent = Math.min(100, Math.round((count / selectedZikr.targetCount) * 100));
 
@@ -341,13 +338,15 @@ export const DailyWisdomAndTasbih: React.FC<DailyWisdomAndTasbihProps> = ({
 
                 {/* Direct Action Buttons: Copy & WhatsApp Share */}
                 <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={handleShareWhatsApp}
-                    className="p-1.5 rounded-lg bg-emerald-900/80 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/60 transition-colors"
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-1.5 rounded-lg bg-emerald-900/80 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/60 transition-colors inline-flex items-center justify-center"
                     title="Share to WhatsApp"
                   >
                     <Share2 className="w-3.5 h-3.5" />
-                  </button>
+                  </a>
 
                   <button
                     onClick={handleShareQuote}

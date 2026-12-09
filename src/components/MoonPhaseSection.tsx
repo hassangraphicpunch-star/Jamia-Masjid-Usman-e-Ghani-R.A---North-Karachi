@@ -39,6 +39,7 @@ import {
 } from '../services/ruetHilalSyncService';
 import { RealisticMoon } from './RealisticMoon';
 import { AdminPrayerSettings } from '../types';
+import { getKarachiParts, getKarachiDateKey } from '../utils/karachiTime';
 
 interface MoonPhaseSectionProps {
   language?: 'ur' | 'en';
@@ -75,9 +76,9 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
   // Currently selected date for detailed inspection (defaults to today)
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
 
-  // Selected calendar view month and year
-  const [calendarYear, setCalendarYear] = useState<number>(() => new Date().getFullYear());
-  const [calendarMonth, setCalendarMonth] = useState<number>(() => new Date().getMonth() + 1); // 1-12
+  // Selected calendar view month and year in Asia/Karachi
+  const [calendarYear, setCalendarYear] = useState<number>(() => getKarachiParts().year);
+  const [calendarMonth, setCalendarMonth] = useState<number>(() => getKarachiParts().month); // 1-12
 
   // View mode for the monthly calendar: 'grid' or 'table'
   const [calendarView, setCalendarView] = useState<'grid' | 'table'>('grid');
@@ -167,23 +168,9 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
     return getMonthMoonCalendar(calendarYear, calendarMonth, { lat: 24.9961, lng: 67.0673 });
   }, [calendarYear, calendarMonth]);
 
-  // Check if viewing today
+  // Check if viewing today in Karachi timezone
   const isViewingToday = useMemo(() => {
-    const kNowStr = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Karachi',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-    }).format(currentNow);
-
-    const kSelectedStr = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Karachi',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-    }).format(selectedDate);
-
-    return kNowStr === kSelectedStr;
+    return getKarachiDateKey(currentNow) === getKarachiDateKey(selectedDate);
   }, [currentNow, selectedDate]);
 
   // Handlers for month navigation
@@ -207,10 +194,13 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
 
   const handleResetToToday = () => {
     const now = new Date();
+    const kParts = getKarachiParts(now);
     setSelectedDate(now);
-    setCalendarYear(now.getFullYear());
-    setCalendarMonth(now.getMonth() + 1);
+    setCalendarYear(kParts.year);
+    setCalendarMonth(kParts.month);
   };
+
+  const selectedDateKey = getKarachiDateKey(selectedDate);
 
   const handleSelectDay = (day: DailyCalendarDay) => {
     setSelectedDate(day.date);
@@ -221,18 +211,18 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
 
   return (
     <div
-      className={`rounded-3xl bg-gradient-to-b from-stone-900 via-stone-950 to-stone-950 border border-emerald-600/40 p-4 sm:p-6 lg:p-8 shadow-2xl space-y-6 text-stone-100 ${className}`}
+      className={`rounded-3xl bg-gradient-to-b from-[#0B1220] via-[#070D17] to-[#070D17] border border-emerald-500/25 p-4 sm:p-6 lg:p-8 shadow-2xl space-y-6 text-slate-100 ${className}`}
       dir={isUrdu ? 'rtl' : 'ltr'}
     >
       {/* 1. TOP HEADER & LOCATION BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 text-xs font-bold">
-              <Sparkles className="w-3 h-3 text-amber-300" />
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-600/60 text-emerald-300 text-xs font-bold">
+              <Sparkles className="w-3 h-3 text-[#D4AF6E]" />
               <span>{isUrdu ? 'مصدقہ اسلامی تقویم و فلکیاتی چاند' : 'Verified Hijri Calendar & Astronomical Moon'}</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-[11px] text-stone-400 bg-stone-900/80 px-2 py-0.5 rounded-md border border-stone-800">
+            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-[#0B1220] px-2 py-0.5 rounded-md border border-white/10">
               <MapPin className="w-3 h-3 text-emerald-400" />
               <span>{isUrdu ? 'کراچی، پاکستان (Asia/Karachi)' : 'Karachi, Pakistan (Asia/Karachi)'}</span>
             </span>
@@ -240,7 +230,7 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
           <h3 className="text-xl sm:text-2xl font-black text-white mt-1.5 flex items-center gap-2">
             <span>{isUrdu ? 'چاند کے مراحل و باضابطہ پاکستانی ہجری تاریخ' : 'Moon Phase & Official Pakistan Hijri Date'}</span>
           </h3>
-          <p className="text-xs text-stone-400 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             {isUrdu
               ? 'مرکزی رویتِ ہلال کمیٹی پاکستان کے مصدقہ اعلانات اور امریکی رصد گاہ (USNO) / Timeanddate کے سائنسی معیارات کے مطابق ہم آہنگ'
               : 'Synchronized with official Central Ruet-e-Hilal Committee Pakistan declarations & USNO/Timeanddate astronomical standards'}
@@ -253,10 +243,10 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
             type="button"
             onClick={handleManualRefresh}
             disabled={isSyncing}
-            className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-emerald-700/60 text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-95 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-xl bg-[#101A2C] hover:bg-[#172033] border border-emerald-700/60 text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-95 disabled:opacity-50"
             title={isUrdu ? 'رویتِ ہلال اور فلکیاتی ڈیٹا ریفریش کریں' : 'Refresh Ruet-e-Hilal and moon data'}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-amber-400' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#D4AF6E]' : ''}`} />
             <span>{isSyncing ? (isUrdu ? 'ہم آہنگ کیا جا رہا ہے...' : 'Syncing...') : (isUrdu ? 'تازہ ڈیٹا سنک کریں' : 'Sync Fresh Data')}</span>
           </button>
 
@@ -264,7 +254,7 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
             <button
               type="button"
               onClick={handleResetToToday}
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95"
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95"
               title={isUrdu ? 'آج کے موجودہ وقت پر واپس جائیں' : 'Reset to current live time'}
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -275,34 +265,34 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
       </div>
 
       {/* 1.5 PROMINENT OFFICIAL PAKISTAN HIJRI DATE & RUET-E-HILAL SYNCHRONIZATION CARD */}
-      <div className="rounded-2xl bg-gradient-to-r from-emerald-950/70 via-stone-900 to-amber-950/40 border-2 border-emerald-500/50 p-4 sm:p-6 shadow-xl relative overflow-hidden">
+      <div className="rounded-2xl bg-gradient-to-r from-emerald-950/60 via-[#0B1220] to-[#101A2C] border border-[#D4AF6E]/40 p-4 sm:p-6 shadow-xl relative overflow-hidden">
         {/* Decorative background glow */}
         <div className="absolute -top-12 -right-12 w-44 h-44 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-12 -left-12 w-44 h-44 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-12 -left-12 w-44 h-44 bg-[#D4AF6E]/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Left: Prominent Hijri Date Display */}
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-900/80 border border-emerald-500/60 text-emerald-200 text-xs font-bold shadow-sm">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-900/70 border border-emerald-500/50 text-emerald-200 text-xs font-bold shadow-sm">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <span>{isUrdu ? 'مصدقہ مرکزی رویتِ ہلال کمیٹی پاکستان' : 'Officially Confirmed: Central Ruet-e-Hilal Committee'}</span>
               </span>
 
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 font-medium bg-amber-950/60 border border-amber-600/50 px-2.5 py-0.5 rounded-full">
-                <CheckCircle2 className="w-3 h-3 text-amber-400" />
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#D4AF6E] font-medium bg-[#070D17]/80 border border-[#D4AF6E]/40 px-2.5 py-0.5 rounded-full">
+                <CheckCircle2 className="w-3 h-3 text-[#D4AF6E]" />
                 <span>{isUrdu ? 'وزارتِ مذہبی امور، حکومتِ پاکستان' : 'Ministry of Religious Affairs, Govt of Pakistan'}</span>
               </span>
             </div>
 
-            {/* Prominent Hijri Date Text (e.g. 1 جمادی الاول 1448ھ / 1 Jumada al-Awwal 1448 AH) */}
+            {/* Prominent Hijri Date Text */}
             <div className="pt-1">
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-300 to-emerald-200 tracking-tight font-arabic">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-[#D4AF6E] to-emerald-200 tracking-tight font-arabic">
                 {activeHijriStatus.formattedUr}
               </h2>
-              <div className="text-sm sm:text-base font-bold text-stone-300 font-mono mt-0.5 flex items-center gap-2">
+              <div className="text-sm sm:text-base font-bold text-slate-300 font-mono tabular-nums mt-0.5 flex items-center gap-2 flex-wrap">
                 <span>{activeHijriStatus.formattedEn}</span>
-                <span className="text-stone-500">•</span>
+                <span className="text-slate-500">•</span>
                 <span className="text-xs text-emerald-400 font-sans font-medium">
                   {isUrdu ? 'پاکستان میں باضابطہ نافذ العمل تاریخ' : 'Official Calendar for Pakistan'}
                 </span>
@@ -311,7 +301,7 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
 
             {/* Official Announcement Details */}
             {activeHijriStatus.officialAnnouncement && (
-              <p className={`text-xs text-stone-300/90 leading-relaxed pt-1 ${isUrdu ? 'font-urdu' : 'font-sans'}`}>
+              <p className={`text-xs text-slate-300/90 leading-relaxed pt-1 ${isUrdu ? 'font-urdu' : 'font-sans'}`}>
                 {isUrdu
                   ? activeHijriStatus.officialAnnouncement.notesUr || activeHijriStatus.officialAnnouncement.announcementTitleUr
                   : activeHijriStatus.officialAnnouncement.notesEn || activeHijriStatus.officialAnnouncement.announcementTitleEn}
@@ -319,41 +309,43 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
             )}
           </div>
 
-          {/* Right: Sunset Boundary & Live Synchronization Telemetry */}
-          <div className="shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5 bg-stone-950/80 border border-stone-800 p-3.5 rounded-xl text-xs md:min-w-[280px]">
+          {/* Right: Sunset Boundary & Live Synchronization Status */}
+          <div className="shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5 bg-[#070D17]/85 border border-white/10 p-3.5 rounded-xl text-xs md:min-w-[280px]">
             {/* Sunset Transition Status */}
             <div className="flex items-start gap-2">
               <Sunset className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold text-white block">
+                <span className="font-bold text-white block tabular-nums">
                   {isUrdu ? `غروبِ آفتاب (مغرب): ${activeHijriStatus.maghribTimeStr} PKT` : `Karachi Maghrib: ${activeHijriStatus.maghribTimeStr} PKT`}
                 </span>
-                <span className="text-[11px] text-stone-400 block leading-tight">
+                <span className="text-[11px] text-slate-400 block leading-tight">
                   {activeHijriStatus.isPostMaghrib
                     ? (isUrdu ? 'غروب کے بعد اگلی اسلامی تاریخ شروع ہو چکی ہے' : 'Post-Maghrib: Advanced to next Islamic night/day')
-                    : (isUrdu ? `غروب (${activeHijriStatus.maghribTimeStr}) تک یکم جمادی الاول جاری رہے گی` : `Remains 1st Jumada al-Awwal until Maghrib`)}
+                    : (isUrdu
+                        ? `غروب (${activeHijriStatus.maghribTimeStr}) تک ${activeHijriStatus.day} ${activeHijriStatus.month.ur} جاری رہے گی`
+                        : `Remains ${activeHijriStatus.day} ${activeHijriStatus.month.en} until Maghrib`)}
                 </span>
               </div>
             </div>
 
-            {/* Sync Telemetry */}
-            <div className="pt-2 border-t border-stone-800/80 flex items-center justify-between gap-2 text-[11px]">
+            {/* Sync Info */}
+            <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-[11px]">
               <div className="flex items-center gap-1.5 text-emerald-400">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 <span className="font-mono">{isUrdu ? 'خودکار ریفریش: ہر 6 گھنٹے' : 'Auto-sync: Every 6 hours'}</span>
               </div>
-              <span className="text-stone-400 font-mono">
+              <span className="text-slate-400 font-mono tabular-nums">
                 {lastSyncTimeFormatted ? `${isUrdu ? 'آخری تصدیق:' : 'Synced:'} ${lastSyncTimeFormatted}` : 'Live Engine'}
               </span>
             </div>
 
-            {/* Next Expected Meeting */}
-            <div className="pt-1 text-[11px] text-amber-300/90 flex items-center gap-1">
-              <CalendarDays className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            {/* Ruet-e-Hilal Rule Reminder */}
+            <div className="pt-1 text-[11px] text-[#D4AF6E]/90 flex items-center gap-1">
+              <CalendarDays className="w-3.5 h-3.5 text-[#D4AF6E] shrink-0" />
               <span>
                 {isUrdu
-                  ? 'اگلا رویتِ ہلال اجلاس: 29 جمادی الاول (10 نومبر 2026ء)'
-                  : 'Next Moon Sighting: 29 Jumada al-Awwal (10 Nov 2026)'}
+                  ? 'چاند کی 29 تاریخ کو مرکزی رویتِ ہلال کمیٹی کا باضابطہ اجلاس ہوتا ہے'
+                  : 'Official moon sighting convenes on the 29th of each lunar month'}
               </span>
             </div>
           </div>
@@ -431,11 +423,11 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${activeMoonData.directionBadgeBg}`}
                 >
                   {activeMoonData.directionSymbol === '↑' ? (
-                    <ArrowUp className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                    <ArrowUp className="w-3.5 h-3.5 text-emerald-400" />
                   ) : activeMoonData.directionSymbol === '↓' ? (
-                    <ArrowDown className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                    <ArrowDown className="w-3.5 h-3.5 text-[#D4AF6E]" />
                   ) : (
-                    <span className="text-amber-300 font-mono">●</span>
+                    <span className="text-[#D4AF6E] font-mono">●</span>
                   )}
                   <span>{isUrdu ? activeMoonData.directionUr : activeMoonData.directionEn}</span>
                 </span>
@@ -578,8 +570,8 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
             <div>
               <h4 className="font-extrabold text-base sm:text-lg text-white">
                 {isUrdu
-                  ? `${monthData.monthNameUr} ${monthData.year} - ماہانہ قمری تقویم`
-                  : `${monthData.monthNameEn} ${monthData.year} - Moon Phase Calendar`}
+                  ? `${monthData.monthNameUr} ${calendarYear} - ماہانہ قمری تقویم`
+                  : `${monthData.monthNameEn} ${calendarYear} - Moon Phase Calendar`}
               </h4>
               <p className="text-[11px] text-stone-400">
                 {isUrdu
@@ -659,20 +651,16 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
             {/* Calendar day cells */}
             <div className="grid grid-cols-7 gap-1 sm:gap-2">
               {/* Empty offset pads for start weekday */}
-              {Array.from({ length: monthData.startWeekdayIndex }).map((_, padIdx) => (
+              {Array.from({ length: monthData.firstDayWeekday }).map((_, padIdx) => (
                 <div
                   key={`pad-${padIdx}`}
-                  className="min-h-[70px] sm:min-h-[85px] rounded-xl bg-stone-950/20 border border-dashed border-stone-900/40 opacity-30"
+                  className="min-h-[70px] sm:min-h-[85px] rounded-xl bg-[#070D17]/40 border border-dashed border-white/10 opacity-30"
                 />
               ))}
 
               {/* Day cells */}
               {monthData.days.map((day) => {
-                const isSelected =
-                  day.dateKey ===
-                  `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(
-                    selectedDate.getDate()
-                  ).padStart(2, '0')}`;
+                const isSelected = day.dateKey === selectedDateKey;
 
                 return (
                   <button
@@ -681,17 +669,17 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
                     onClick={() => handleSelectDay(day)}
                     className={`min-h-[70px] sm:min-h-[85px] p-1.5 rounded-xl border text-center flex flex-col justify-between items-center transition-all group relative ${
                       isSelected
-                        ? 'border-amber-400 bg-amber-950/40 ring-2 ring-amber-400 shadow-lg'
+                        ? 'border-[#D4AF6E] bg-amber-950/35 ring-2 ring-[#D4AF6E]/70 shadow-lg'
                         : day.isToday
                         ? 'border-emerald-500 bg-emerald-950/30 ring-1 ring-emerald-500'
-                        : 'border-stone-800/80 bg-stone-900/50 hover:bg-stone-800/60 hover:border-emerald-600/50'
+                        : 'border-white/10 bg-[#0B1220]/70 hover:bg-[#101A2C] hover:border-emerald-500/40'
                     }`}
                   >
                     {/* Top Row: Day Number & Indicator */}
                     <div className="w-full flex items-center justify-between text-[10px] sm:text-xs">
                       <span
-                        className={`font-mono font-bold ${
-                          day.isToday ? 'text-emerald-400' : isSelected ? 'text-amber-300' : 'text-stone-300'
+                        className={`font-mono tabular-nums font-bold ${
+                          day.isToday ? 'text-emerald-400' : isSelected ? 'text-[#D4AF6E]' : 'text-slate-300'
                         }`}
                       >
                         {day.dayNumber}
@@ -699,7 +687,7 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
 
                       {/* Primary phase indicator dot */}
                       {day.isPrimaryPhase && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" title="Primary Lunar Phase" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF6E]" title="Primary Lunar Phase" />
                       )}
 
                       {/* Today pill */}
@@ -759,11 +747,7 @@ export const MoonPhaseSection: React.FC<MoonPhaseSectionProps> = ({
               </thead>
               <tbody className="divide-y divide-stone-900 font-mono">
                 {monthData.days.map((day) => {
-                  const isSelected =
-                    day.dateKey ===
-                    `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(
-                      selectedDate.getDate()
-                    ).padStart(2, '0')}`;
+                  const isSelected = day.dateKey === selectedDateKey;
 
                   return (
                     <tr

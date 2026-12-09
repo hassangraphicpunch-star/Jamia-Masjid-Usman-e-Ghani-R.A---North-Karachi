@@ -20,11 +20,12 @@ import {
   XCircle,
   ExternalLink,
 } from 'lucide-react';
-import { Language } from '../types';
+import { AdminPrayerSettings, Language } from '../types';
 import { MOSQUE_INFO } from '../data/mockData';
 
 interface DonationAndBankProps {
   language: Language;
+  adminSettings?: AdminPrayerSettings;
 }
 
 export interface DonationCategoryInfo {

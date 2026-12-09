@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express, { type Express } from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
+import * as Astronomy from 'astronomy-engine';
 import { getDb, getWritableDataDir, pruneOldAnalytics } from './db';
 import { registerAdminAuthRoutes, requireAdminAuth } from './auth';
 import { registerAnalyticsRoutes } from './analyticsRoutes';
@@ -9,6 +11,129 @@ import {
   registerEmergencyAndPushRoutes,
   processScheduledAndExpiredAnnouncements,
 } from './emergencyPushRoutes';
+import { getKarachiParts, makeKarachiDate } from '../src/utils/karachiTime';
+
+const KARACHI_OBSERVER = new Astronomy.Observer(24.9961, 67.0673, 28);
+
+function sanitizeLocalImageUrl(url: unknown, fallback: string): string {
+  if (typeof url !== 'string' || !url.trim()) return fallback;
+  if (url.includes('unsplash.com') || url.includes('picsum.photos') || url.includes('placeholder.com')) {
+    return fallback;
+  }
+  return url;
+}
+
+const DEFAULT_MADRASAH_SETTINGS = {
+  titleEn: 'Dar-ul-Quran & Islamic Library',
+  titleUr: 'دارالقرآن و اسلامی کتب خانہ',
+  subtitleEn: 'Quran Nazra, Tajweed, Daily Tafseer & Authentic Reference Library',
+  subtitleUr: 'ناظرہ قرآن، تجوید، روزانہ درسِ تفسیر اور مستند اسلامی کتب خانہ',
+  descriptionEn:
+    'Dar-ul-Quran at Jamia Masjid Usman-e-Ghani (R.A) provides foundational Quranic recitation (Nazra & Tajweed) for children and youth alongside daily post-Fajr Tafseer gatherings and an accessible Islamic reading library.',
+  descriptionUr:
+    'جامع مسجد عثمانِ غنی رضی اللہ عنہ کا دارالقرآن بچوں اور نوجوانوں کو ناظرہ قرآن و تجوید کی بنیادی تعلیم، فجر کے بعد روزانہ درسِ تفسیر اور مطالعہ کے لیے مستند دینی کتب خانے کی سہولت فراہم کرتا ہے۔',
+  timingsEn: 'Nazra & Tajweed: Morning & Afternoon Shifts · Daily Tafseer: Immediately After Fajr',
+  timingsUr: 'ناظرہ و تجوید: صبح و دوپہر کے اوقات · روزانہ درسِ قرآن: نمازِ فجر کے فوراً بعد',
+  libraryHoursEn: 'Open Daily from Dhuhr until Isha',
+  libraryHoursUr: 'روزانہ نمازِ ظہر تا عشاء کھلا رہتا ہے',
+  libraryBooksCount: '2,500+',
+  programs: [
+    {
+      id: 'prog-nazra',
+      titleEn: 'Quran Nazra & Basic Qaida',
+      titleUr: 'ناظرہ قرآن و نورانی قاعدہ',
+      scheduleEn: 'Monday – Saturday (Morning & Afternoon)',
+      scheduleUr: 'پیر تا ہفتہ (صبح و شام کے اوقات)',
+      instructorEn: 'Qualified Qari & Madrasah Faculty',
+      instructorUr: 'مستند قراء و اساتذہ کرام',
+      active: true,
+    },
+    {
+      id: 'prog-tajweed',
+      titleEn: 'Tajweed & Makharij Improvement',
+      titleUr: 'تجوید و مخارج کی درستگی',
+      scheduleEn: 'After Asr & Evening Sessions',
+      scheduleUr: 'عصر کے بعد و مغرب تا عشاء نشست',
+      instructorEn: 'Dar-ul-Quran Teaching Staff',
+      instructorUr: 'اساتذہ دارالقرآن',
+      active: true,
+    },
+    {
+      id: 'prog-tafseer',
+      titleEn: 'Daily Dars-e-Quran & Tafseer',
+      titleUr: 'روزانہ درسِ قرآن و تفسیر',
+      scheduleEn: 'Daily Immediately After Fajr Jamaat',
+      scheduleUr: 'روزانہ نمازِ فجر کے فوراً بعد',
+      instructorEn: 'Maulana Younus Mansori (Khateeb-e-Masjid)',
+      instructorUr: 'مولانا یونس منصوری صاحب (خطیب جامع مسجد)',
+      active: true,
+    },
+  ],
+  admissionNoteEn:
+    'Note: Dar-ul-Quran conducts Nazra & Tajweed instruction (no residential Hifz program). Visit the Masjid Office or contact 0323-3469424 for enrollment guidance.',
+  admissionNoteUr:
+    'نوٹ: دارالقرآن میں ناظرہ و تجوید کی تعلیم دی جاتی ہے (رہائشی حفظ کی کلاسز نہیں ہیں)۔ داخلہ و معلومات کے لیے مسجد آفس یا 0323-3469424 پر رابطہ کریں۔',
+  contactPhone: '03233469424',
+  imageUrl: '/images/madrasah_darul_quran.jpg',
+};
+
+const DEFAULT_DONATION_OFFICE_SETTINGS = {
+  officeTitleEn: 'Masjid Administration Office Only',
+  officeTitleUr: 'صرف جامع مسجد کے دفتر میں',
+  officeHoursEn: 'Open Daily · After Fajr until Isha (ST-11, Sector 5-A/1, North Karachi)',
+  officeHoursUr: 'روزانہ نمازِ فجر تا عشاء · ایس ٹی-11، سیکٹر 5-A/1، نارتھ کراچی',
+  addressEn: 'Masjid Office, Jamia Masjid Usman-e-Ghani (R.A), ST-11, Sector 5-A/1, North Karachi',
+  addressUr: 'مسجد آفس، جامع مسجد عثمانِ غنی رضی اللہ عنہ، ایس ٹی-11، سیکٹر 5-A/1، نارتھ کراچی',
+  helplineNumber: '0323 2456480',
+  supervisionEn: 'Managed strictly under Masjid Trust & Jamaat-e-Islami Karachi Administration',
+  supervisionUr: 'انتظامیہ جامع مسجد و جماعت اسلامی کراچی کی نگرانی میں شفاف نظام',
+  policyNoteEn:
+    'All Sadqaat, Zakat, Lillah, and Masjid construction contributions are accepted strictly in person at the Masjid Administration Office with an official numbered receipt. No online bank transfers or digital wallet accounts are operated.',
+  policyNoteUr:
+    'تمام صدقات، زکوٰۃ، للہ اور تعمیراتی عطیات صرف اور صرف جامع مسجد کے دفتر میں بالمشافہ وصول کیے جاتے ہیں اور باقاعدہ مستند رسید دی جاتی ہے۔ آن لائن بینک یا ایزی پیسہ/جاز کیش اکاؤنٹ استعمال نہیں کیا جاتا۔',
+  categories: [
+    {
+      id: 'sound_system',
+      titleEn: 'New Sound System',
+      titleUr: 'نیا ساؤنڈ سسٹم',
+      descriptionEn: 'Upgrading courtyard & prayer hall acoustic amplification for clear Azan & Khutbah.',
+      descriptionUr: 'اذان، خطبہ جمعہ اور درسِ قرآن کی واضح آواز کے لیے جدید ساؤنڈ سسٹم کی تنصیب۔',
+      active: true,
+    },
+    {
+      id: 'roof_construction',
+      titleEn: 'Masjid Roof Construction',
+      titleUr: 'مسجد کی چھت کی تعمیر',
+      descriptionEn: 'Structural waterproofing, insulation, and upper hall roof completion works.',
+      descriptionUr: 'مسجد کی بالائی چھت کی پختگی، واٹر پروفنگ اور تعمیراتی کام۔',
+      active: true,
+    },
+    {
+      id: 'misc_expenses',
+      titleEn: 'Masjid Miscellaneous Expenses',
+      titleUr: 'مسجد کے متفرق اخراجات',
+      descriptionEn: 'Solar power maintenance (10 KV system), Imam & Muazzin stipends, and utilities.',
+      descriptionUr: 'سولر سسٹم کی دیکھ بھال، ائمہ و مؤذنین کے مشاہرے اور مسجد کے یومیہ اخراجات۔',
+      active: true,
+    },
+    {
+      id: 'painting_coloring',
+      titleEn: 'Masjid Painting & Coloring',
+      titleUr: 'مسجد کی رنگ و روغن',
+      descriptionEn: 'Interior & exterior calligraphy restoration, wall painting, and dome maintenance.',
+      descriptionUr: 'مسجد کی اندرونی و بیرونی دیواروں، محراب اور گنبد کی رنگ و روغن اور تزئین۔',
+      active: true,
+    },
+    {
+      id: 'cleaning_maintenance',
+      titleEn: 'Masjid Cleaning & Maintenance',
+      titleUr: 'مسجد کی صفائی اور دیکھ بھال',
+      descriptionEn: 'Daily carpet care, wudu khana sanitation, and general prayer hall upkeep.',
+      descriptionUr: 'مسجد کے قالین، وضو خانہ اور نماز ہال کی روزانہ صفائی اور مرمتی کام۔',
+      active: true,
+    },
+  ],
+};
 
 // Default initial settings if file does not exist
 const DEFAULT_INITIAL_SETTINGS = {
@@ -41,6 +166,9 @@ const DEFAULT_INITIAL_SETTINGS = {
   autoPlayAzan: true,
   azanVolume: 0.85,
   iqamahAlertSound: true,
+  upcomingEvents: [],
+  madrasahInfo: DEFAULT_MADRASAH_SETTINGS,
+  donationInfo: DEFAULT_DONATION_OFFICE_SETTINGS,
   lastSavedTimestamp: new Date().toISOString(),
   lastPublishedBy: 'Masjid Administration',
 };
@@ -96,6 +224,65 @@ function readPublishedSettings() {
       ) {
         parsed.ishaJamaat = '07:45 PM';
       }
+
+      // Ensure new sections & sanitize legacy Unsplash URLs
+      if (!parsed.madrasahInfo) {
+        parsed.madrasahInfo = DEFAULT_MADRASAH_SETTINGS;
+      } else {
+        parsed.madrasahInfo.imageUrl = sanitizeLocalImageUrl(
+          parsed.madrasahInfo.imageUrl,
+          '/images/madrasah_darul_quran.jpg'
+        );
+      }
+
+      if (!parsed.donationInfo) {
+        parsed.donationInfo = DEFAULT_DONATION_OFFICE_SETTINGS;
+      }
+
+      if (!Array.isArray(parsed.upcomingEvents)) {
+        parsed.upcomingEvents = [];
+      } else {
+        parsed.upcomingEvents = parsed.upcomingEvents.map((ev: any) => ({
+          ...ev,
+          imageUrl: ev.imageUrl ? sanitizeLocalImageUrl(ev.imageUrl, '/images/hero_masjid_sanctuary.jpg') : undefined,
+        }));
+      }
+
+      if (parsed.mediaSettings) {
+        parsed.mediaSettings.heroBannerImage = sanitizeLocalImageUrl(
+          parsed.mediaSettings.heroBannerImage,
+          '/images/hero_masjid_sanctuary.jpg'
+        );
+        parsed.mediaSettings.darsPosterImage = sanitizeLocalImageUrl(
+          parsed.mediaSettings.darsPosterImage,
+          '/images/dars_quran_manuscript.jpg'
+        );
+        parsed.mediaSettings.darulQuranImage = sanitizeLocalImageUrl(
+          parsed.mediaSettings.darulQuranImage,
+          '/images/madrasah_darul_quran.jpg'
+        );
+        if (Array.isArray(parsed.mediaSettings.videoList)) {
+          parsed.mediaSettings.videoList = parsed.mediaSettings.videoList.map((v: any) => ({
+            ...v,
+            thumbnailUrl: sanitizeLocalImageUrl(v.thumbnailUrl, '/images/jumma_minbar_bayan.jpg'),
+          }));
+        }
+      }
+
+      if (Array.isArray(parsed.darsPrograms)) {
+        parsed.darsPrograms = parsed.darsPrograms.map((p: any) => ({
+          ...p,
+          imageUrl: sanitizeLocalImageUrl(p.imageUrl, '/images/dars_quran_manuscript.jpg'),
+        }));
+      }
+
+      if (Array.isArray(parsed.customAnnouncements)) {
+        parsed.customAnnouncements = parsed.customAnnouncements.map((a: any) => ({
+          ...a,
+          imageUrl: a.imageUrl ? sanitizeLocalImageUrl(a.imageUrl, '/images/usman_ghani_masjid_interior.jpg') : undefined,
+        }));
+      }
+
       return parsed;
     }
   } catch (err) {
@@ -253,7 +440,7 @@ export function createApiApp(): Express {
           title: 'حضرت عثمان غنی رضی اللہ عنہ کی سخاوت اور حیاء | مولانا یونس منصوری',
           url: 'https://www.youtube.com/watch?v=rL9U3d5qT2k',
           published_at: '2026-08-28T14:30:00Z',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&w=1200&q=80',
+          thumbnailUrl: '/images/jumma_minbar_bayan.jpg',
           channelTitle: 'Jamia Masjid Usman-e-Ghani Official',
         },
         {
@@ -261,7 +448,7 @@ export function createApiApp(): Express {
           title: 'درسِ قرآن و تفسیر سورۃ البقرہ | جامع مسجد عثمان غنی نارتھ کراچی',
           url: 'https://www.youtube.com/watch?v=wVpogbM101',
           published_at: '2026-08-25T16:00:00Z',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=1200&q=80',
+          thumbnailUrl: '/images/dars_quran_manuscript.jpg',
           channelTitle: 'Jamia Masjid Usman-e-Ghani Official',
         },
         {
@@ -269,7 +456,7 @@ export function createApiApp(): Express {
           title: 'خطبہ جمعۃ المبارک: حقوق العباد اور معاشرتی ذمہ داریاں | جامع مسجد عثمان غنی',
           url: 'https://www.youtube.com/watch?v=wVpogbM102',
           published_at: '2026-08-21T13:45:00Z',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1542816417-0983c9c9ad53?auto=format&fit=crop&w=1200&q=80',
+          thumbnailUrl: '/images/usman_ghani_masjid_interior.jpg',
           channelTitle: 'Jamia Masjid Usman-e-Ghani Official',
         },
         {
@@ -277,7 +464,7 @@ export function createApiApp(): Express {
           title: 'تلاوت کلام پاک و حسن قرأت | دارالقرآن و مکتب جامع مسجد عثمان غنی',
           url: 'https://www.youtube.com/watch?v=wVpogbM103',
           published_at: '2026-08-18T10:15:00Z',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+          thumbnailUrl: '/images/madrasah_darul_quran.jpg',
           channelTitle: 'Jamia Masjid Usman-e-Ghani Official',
         },
       ],
@@ -492,60 +679,50 @@ export function createApiApp(): Express {
     Hanbali: 3,
   };
 
-  // Monthly Maghrib sunset times for Karachi (Lat 24.9961° N, Lng 67.0673° E)
-  const KARACHI_MONTHLY_MAGHRIB: Record<number, { h: number; m: number }> = {
-    1: { h: 18, m: 5 },
-    2: { h: 18, m: 22 },
-    3: { h: 18, m: 40 },
-    4: { h: 18, m: 55 },
-    5: { h: 19, m: 12 },
-    6: { h: 19, m: 24 },
-    7: { h: 19, m: 25 },
-    8: { h: 19, m: 8 },
-    9: { h: 18, m: 42 },
-    10: { h: 18, m: 12 },
-    11: { h: 17, m: 50 },
-    12: { h: 17, m: 48 },
-  };
+  function getKarachiSunTimes(d: Date = new Date()) {
+    const p = getKarachiParts(d);
+    const startOfDay = makeKarachiDate(p.year, p.monthIndex, p.day, 0, 0, 0);
+    const sunriseEv = Astronomy.SearchRiseSet(Astronomy.Body.Sun, KARACHI_OBSERVER, +1, startOfDay, 1);
+    const sunsetEv = Astronomy.SearchRiseSet(Astronomy.Body.Sun, KARACHI_OBSERVER, -1, startOfDay, 1);
+    const noonEv = Astronomy.SearchHourAngle(Astronomy.Body.Sun, KARACHI_OBSERVER, 0, startOfDay);
+
+    const sunriseDate = sunriseEv ? sunriseEv.date : makeKarachiDate(p.year, p.monthIndex, p.day, 6, 30);
+    const sunsetDate = sunsetEv ? sunsetEv.date : makeKarachiDate(p.year, p.monthIndex, p.day, 18, 15);
+    const noonDate = noonEv ? noonEv.time.date : makeKarachiDate(p.year, p.monthIndex, p.day, 12, 22);
+
+    const fmt12 = (dt: Date) =>
+      dt.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Karachi',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+
+    const dayMs = Math.max(0, sunsetDate.getTime() - sunriseDate.getTime());
+    const dayHrs = Math.floor(dayMs / 3600000);
+    const dayMins = Math.round((dayMs % 3600000) / 60000);
+
+    return {
+      sunriseDate,
+      sunsetDate,
+      noonDate,
+      sunrise12h: fmt12(sunriseDate),
+      solarNoon12h: fmt12(noonDate),
+      sunset12h: fmt12(sunsetDate),
+      dayLengthStr: `${dayHrs} گھنٹے ${dayMins} منٹ (${dayHrs}h ${dayMins}m)`,
+    };
+  }
 
   function getPakistanVerifiedHijriDate(d: Date = new Date(), customOffset?: number) {
     const published = readPublishedSettings();
     const adminOffset = typeof customOffset === 'number' ? customOffset : (published.hijriDateAdjustment || 0);
+    const pkt = getKarachiParts(d);
+    const sunTimes = getKarachiSunTimes(d);
+    const sunsetParts = getKarachiParts(sunTimes.sunsetDate);
 
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Karachi',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      hour12: false,
-    });
-    const parts = formatter.formatToParts(d);
-    let year = d.getFullYear();
-    let month = d.getMonth() + 1;
-    let day = d.getDate();
-    let hour = d.getHours();
-    let minute = d.getMinutes();
-
-    for (const p of parts) {
-      if (p.type === 'year') year = parseInt(p.value, 10);
-      if (p.type === 'month') month = parseInt(p.value, 10);
-      if (p.type === 'day') day = parseInt(p.value, 10);
-      if (p.type === 'hour') hour = parseInt(p.value, 10);
-      if (p.type === 'minute') minute = parseInt(p.value, 10);
-    }
-
-    const maghrib = KARACHI_MONTHLY_MAGHRIB[month] || { h: 17, m: 50 };
-    const maghribHour = maghrib.h;
-    const maghribMin = maghrib.m;
-
-    const currentMins = hour * 60 + minute;
-    const maghribMins = maghribHour * 60 + maghribMin;
-    const isPostMaghrib = currentMins >= maghribMins;
-
+    const isPostMaghrib = d.getTime() >= sunTimes.sunsetDate.getTime();
     const civilDayShift = (isPostMaghrib ? 1 : 0) + adminOffset;
-    const shiftedDate = new Date(Date.UTC(year, month - 1, day) + civilDayShift * 86400000);
+    const shiftedDate = makeKarachiDate(pkt.year, pkt.monthIndex, pkt.day + civilDayShift, 12, 0, 0);
 
     const hijriFmt = new Intl.DateTimeFormat('en-u-ca-islamic-civil', {
       timeZone: 'Asia/Karachi',
@@ -594,19 +771,19 @@ export function createApiApp(): Express {
       formattedAr: `${hijriDay} ${mInfo.ar} ${hijriYear} هـ`,
       date: `${hijriYear}-${String(hijriMonth).padStart(2, '0')}-${String(hijriDay).padStart(2, '0')}`,
       is_post_maghrib: isPostMaghrib,
-      maghrib_time: `${String(maghribHour).padStart(2, '0')}:${String(maghribMin).padStart(2, '0')}`,
+      maghrib_time: `${String(sunsetParts.hour).padStart(2, '0')}:${String(sunsetParts.minute).padStart(2, '0')}`,
       verified_by: 'Central Ruet-e-Hilal Committee Pakistan (مرکزی رویتِ ہلال کمیٹی)',
     };
   }
 
   function getMoonTelemetry(d: Date = new Date(), hijriDay: number = 23) {
     const synodicMonthDays = 29.53058867;
-    const currentHourFraction = (d.getHours() + d.getMinutes() / 60) / 24;
-    const ageDays = Math.max(0.5, Math.min(29.5, hijriDay - 1 + 0.8 + currentHourFraction * 0.4));
-    const phaseRatio = ageDays / synodicMonthDays;
+    const moonLonDeg = Astronomy.MoonPhase(d);
+    const phaseRatio = ((moonLonDeg % 360) + 360) % 360 / 360;
+    const ageDays = Math.round(phaseRatio * synodicMonthDays * 10) / 10;
 
-    const illuminationFraction = 0.5 * (1 - Math.cos(2 * Math.PI * phaseRatio));
-    const illumination = Math.min(100, Math.max(0, Math.round(illuminationFraction * 100)));
+    const illum = Astronomy.Illumination(Astronomy.Body.Moon, d);
+    const illumination = Math.min(100, Math.max(0, Math.round(illum.phase_fraction * 100)));
     const isWaxing = phaseRatio < 0.5;
 
     let phaseId = 'waning_crescent';
@@ -684,12 +861,13 @@ export function createApiApp(): Express {
   // API 5.55: Official Today Hijri & Moon Telemetry
   app.get('/api/today-hijri', (_req, res) => {
     const now = new Date();
+    const pkt = getKarachiParts(now);
     const hijri = getPakistanVerifiedHijriDate(now);
     const moon = getMoonTelemetry(now, hijri.day);
 
-    const yearStr = now.getFullYear();
-    const monthStr = String(now.getMonth() + 1).padStart(2, '0');
-    const dayStr = String(now.getDate()).padStart(2, '0');
+    const yearStr = pkt.year;
+    const monthStr = String(pkt.month).padStart(2, '0');
+    const dayStr = String(pkt.day).padStart(2, '0');
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const actualMonthNames = [
       'January', 'February', 'March', 'April', 'May', 'June',
@@ -702,12 +880,12 @@ export function createApiApp(): Express {
       data: {
         gregorian: {
           date: `${yearStr}-${monthStr}-${dayStr}`,
-          formatted: `${dayNames[now.getDay()]}, ${actualMonthNames[now.getMonth()]} ${dayStr}, ${yearStr}`,
-          day_of_week: dayNames[now.getDay()],
-          day: now.getDate(),
-          month: now.getMonth() + 1,
-          month_name: actualMonthNames[now.getMonth()],
-          year: now.getFullYear(),
+          formatted: `${dayNames[pkt.weekdayIndex]}, ${actualMonthNames[pkt.monthIndex]} ${dayStr}, ${yearStr}`,
+          day_of_week: dayNames[pkt.weekdayIndex],
+          day: pkt.day,
+          month: pkt.month,
+          month_name: actualMonthNames[pkt.monthIndex],
+          year: pkt.year,
         },
         hijri: {
           date: hijri.date,
@@ -849,7 +1027,8 @@ export function createApiApp(): Express {
     }
 
     const now = new Date();
-    const month = now.getMonth();
+    const pkt = getKarachiParts(now);
+    const month = pkt.monthIndex;
 
     const monthlyTables = [
       { fajr: '05:50', sunrise: '07:12', dhuhr: '12:40', asr: '16:35', maghrib: '18:05', isha: '19:25' },
@@ -882,7 +1061,7 @@ export function createApiApp(): Express {
         isha: current.isha,
         midnight: '00:05',
         lastThird: '03:15',
-        date: now.toISOString().split('T')[0],
+        date: pkt.dateKey,
         hijriDate: pakHijriPayload,
       },
       source: 'karachi_offline_engine',
@@ -1122,8 +1301,8 @@ export function createApiApp(): Express {
         if (raw.daily && Array.isArray(raw.daily.time)) {
           for (let i = 0; i < Math.min(raw.daily.time.length, 7); i++) {
             const dateStr = raw.daily.time[i];
-            const dObj = new Date(dateStr);
-            const dayIdx = dObj.getDay();
+            const dObj = new Date(`${dateStr}T12:00:00+05:00`);
+            const dayIdx = getKarachiParts(dObj).weekdayIndex;
             const wCode = raw.daily.weather_code?.[i] ?? 0;
             const cond = getWeatherInfo(wCode, true);
 
@@ -1143,8 +1322,8 @@ export function createApiApp(): Express {
               weatherCode: wCode,
               conditionUr: cond.ur,
               conditionEn: cond.en,
-              sunrise: raw.daily.sunrise?.[i]?.split('T')[1] || '06:23',
-              sunset: raw.daily.sunset?.[i]?.split('T')[1] || '18:18',
+              sunrise: raw.daily.sunrise?.[i]?.split('T')[1] || '06:30',
+              sunset: raw.daily.sunset?.[i]?.split('T')[1] || '18:15',
               iconName: cond.icon,
             });
           }
@@ -1152,13 +1331,13 @@ export function createApiApp(): Express {
 
         const hourlyList = [];
         if (raw.hourly && Array.isArray(raw.hourly.time)) {
-          const currentHourStr = new Date().toISOString().slice(0, 13);
+          const currentHourStr = getKarachiParts(new Date()).hourKey;
           let startIdx = raw.hourly.time.findIndex((t: string) => t.startsWith(currentHourStr));
           if (startIdx === -1) startIdx = 0;
 
           for (let h = startIdx; h < Math.min(startIdx + 24, raw.hourly.time.length); h++) {
             const hTime = raw.hourly.time[h];
-            const hourNum = new Date(hTime).getHours();
+            const hourNum = parseInt(String(hTime).slice(11, 13), 10) || 0;
             const hIsDay = raw.hourly.is_day?.[h] === 1;
             const hCode = raw.hourly.weather_code?.[h] ?? 0;
             const hCond = getWeatherInfo(hCode, hIsDay);
@@ -1184,6 +1363,10 @@ export function createApiApp(): Express {
         }
 
         const dewPoint = Math.round(cur.temperature_2m - (100 - cur.relative_humidity_2m) / 5);
+        const nowDate = new Date();
+        const sunCalc = getKarachiSunTimes(nowDate);
+        const hijriToday = getPakistanVerifiedHijriDate(nowDate);
+        const moonNow = getMoonTelemetry(nowDate, hijriToday.day);
 
         const weatherResult = {
           locationEn: 'Karachi, Pakistan',
@@ -1263,13 +1446,13 @@ export function createApiApp(): Express {
                 : 'Sensitive groups, elderly, and respiratory patients should consider wearing masks outdoors.',
           },
           sunAndMoon: {
-            sunrise: dailyList[0]?.sunrise || '06:23 AM',
-            solarNoon: '12:21 PM',
-            sunset: dailyList[0]?.sunset || '06:19 PM',
-            dayLength: '11 گھنٹے 56 منٹ (11h 56m)',
-            moonPhaseUr: 'ہلال (بڑھتا ہوا چاند / Waxing Crescent)',
-            moonPhaseEn: 'Waxing Crescent',
-            moonIllumination: 28,
+            sunrise: sunCalc.sunrise12h,
+            solarNoon: sunCalc.solarNoon12h,
+            sunset: sunCalc.sunset12h,
+            dayLength: sunCalc.dayLengthStr,
+            moonPhaseUr: `${moonNow.name_ur} (${moonNow.name_en})`,
+            moonPhaseEn: moonNow.name_en,
+            moonIllumination: moonNow.illumination_percentage,
           },
           lastUpdated: new Date().toLocaleTimeString('en-US', {
             hour: '2-digit',
@@ -1313,6 +1496,101 @@ export function createApiApp(): Express {
     }
 
     res.status(502).json({ success: false, error: 'Weather service temporarily unavailable' });
+  });
+
+  // API 9: Community Contact & Visitor Inquiries (persisted in SQLite)
+  app.post('/api/inquiries', (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      const phone = String(req.body?.phone || '').trim();
+      const subject = String(req.body?.subject || 'General Inquiry').trim().slice(0, 120);
+      const message = String(req.body?.message || '').trim();
+
+      if (name.length < 2 || name.length > 100) {
+        return res.status(400).json({ success: false, error: 'Please provide your full name (2-100 characters).' });
+      }
+      const digitsOnly = phone.replace(/[\s\-+()]/g, '');
+      if (digitsOnly.length < 7 || digitsOnly.length > 18) {
+        return res.status(400).json({ success: false, error: 'Please provide a valid phone or WhatsApp number.' });
+      }
+      if (message.length < 5 || message.length > 2000) {
+        return res.status(400).json({ success: false, error: 'Please write a message between 5 and 2000 characters.' });
+      }
+
+      const id = `INQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      const db = getDb();
+      db.prepare(
+        `INSERT INTO inquiries (id, name, phone, subject, message, status, admin_notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'new', '', ?, ?)`
+      ).run(id, name, phone, subject, message, nowIso, nowIso);
+
+      return res.status(201).json({
+        success: true,
+        inquiry: { id, name, phone, subject, message, status: 'new', createdAt: nowIso },
+        message: 'Your inquiry has been submitted to the Masjid Office.',
+      });
+    } catch (err: any) {
+      console.error('[Inquiries] Failed to save inquiry:', err);
+      return res.status(500).json({ success: false, error: 'Could not save inquiry right now.' });
+    }
+  });
+
+  app.get('/api/admin/inquiries', requireAdminAuth, (_req, res) => {
+    try {
+      const db = getDb();
+      const rows = db
+        .prepare(
+          `SELECT id, name, phone, subject, message, status, admin_notes AS adminNotes, created_at AS createdAt, updated_at AS updatedAt
+           FROM inquiries ORDER BY created_at DESC LIMIT 200`
+        )
+        .all();
+      return res.json({ success: true, inquiries: rows });
+    } catch (err: any) {
+      console.error('[Inquiries] Admin list error:', err);
+      return res.status(500).json({ success: false, error: 'Failed to load inquiries' });
+    }
+  });
+
+  app.patch('/api/admin/inquiries/:id', requireAdminAuth, (req, res) => {
+    try {
+      const { id } = req.params;
+      const status = String(req.body?.status || '').trim();
+      const adminNotes = typeof req.body?.adminNotes === 'string' ? req.body.adminNotes.trim().slice(0, 1000) : undefined;
+      const allowedStatuses = new Set(['new', 'reviewed', 'resolved']);
+      if (status && !allowedStatuses.has(status)) {
+        return res.status(400).json({ success: false, error: 'Invalid inquiry status' });
+      }
+      const db = getDb();
+      const existing = db.prepare('SELECT id, status, admin_notes FROM inquiries WHERE id = ?').get(id) as
+        | { id: string; status: string; admin_notes: string }
+        | undefined;
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Inquiry not found' });
+      }
+      const nowIso = new Date().toISOString();
+      db.prepare('UPDATE inquiries SET status = ?, admin_notes = ?, updated_at = ? WHERE id = ?').run(
+        status || existing.status,
+        adminNotes !== undefined ? adminNotes : existing.admin_notes,
+        nowIso,
+        id
+      );
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error('[Inquiries] Update error:', err);
+      return res.status(500).json({ success: false, error: 'Failed to update inquiry' });
+    }
+  });
+
+  app.delete('/api/admin/inquiries/:id', requireAdminAuth, (req, res) => {
+    try {
+      const db = getDb();
+      db.prepare('DELETE FROM inquiries WHERE id = ?').run(req.params.id);
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error('[Inquiries] Delete error:', err);
+      return res.status(500).json({ success: false, error: 'Failed to delete inquiry' });
+    }
   });
 
   // Return JSON 404 for unknown /api/* routes instead of falling through to SPA HTML

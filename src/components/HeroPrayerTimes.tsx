@@ -69,6 +69,7 @@ import {
   isDateInRamadan2027,
   RamadanLocationConfig,
 } from '../data/ramadan2027Data';
+import { formatKarachiGregorianDate, getKarachiParts } from '../utils/karachiTime';
 
 interface HeroPrayerTimesProps {
   language: Language;
@@ -239,12 +240,10 @@ export const HeroPrayerTimes: React.FC<HeroPrayerTimesProps> = ({
     }
 
     const interval = setInterval(() => {
-      const now = new Date();
-      const current12h = now.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
+      const kp = getKarachiParts(new Date());
+      const hour12 = kp.hour % 12 === 0 ? 12 : kp.hour % 12;
+      const ampm = kp.hour >= 12 ? 'PM' : 'AM';
+      const current12h = `${hour12.toString().padStart(2, '0')}:${kp.minute.toString().padStart(2, '0')} ${ampm}`;
 
       if (lastTriggeredSirenMinute.current === current12h) return;
 
@@ -989,12 +988,7 @@ export const HeroPrayerTimes: React.FC<HeroPrayerTimesProps> = ({
                 <div className={`flex items-center justify-center ${isUrdu ? 'lg:justify-start' : 'lg:justify-end'} gap-1.5 text-xs text-stone-400 mb-1`} dir={isUrdu ? 'rtl' : 'ltr'}>
                   <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>
-                    {new Date().toLocaleDateString(isUrdu ? 'ur-PK' : 'en-US', {
-                      weekday: 'long',
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                    })}
+                    {formatKarachiGregorianDate(new Date(), isUrdu ? 'ur' : 'en')}
                   </span>
                 </div>
                 <div className={`flex items-center justify-center ${isUrdu ? 'lg:justify-start' : 'lg:justify-end'} gap-1.5 flex-wrap`} dir={isUrdu ? 'rtl' : 'ltr'}>

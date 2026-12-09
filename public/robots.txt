@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://jamia-masjid-usman-e-ghani.vercel.app/sitemap.xml

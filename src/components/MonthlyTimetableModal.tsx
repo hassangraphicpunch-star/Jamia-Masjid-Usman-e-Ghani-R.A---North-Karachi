@@ -13,6 +13,7 @@ import {
 import { Language, AdminPrayerSettings } from '../types';
 import { MOSQUE_INFO } from '../data/mockData';
 import { formatTo12Hour } from '../services/prayerService';
+import { getKarachiParts } from '../utils/karachiTime';
 
 interface MonthlyTimetableModalProps {
   isOpen: boolean;
@@ -29,7 +30,7 @@ export const MonthlyTimetableModal: React.FC<MonthlyTimetableModalProps> = ({
   adminSettings,
   onOpenRamadanCalendar,
 }) => {
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+  const [selectedMonth, setSelectedMonth] = useState(() => getKarachiParts().monthIndex);
   const isUrdu = language === 'ur';
 
   if (!isOpen) return null;

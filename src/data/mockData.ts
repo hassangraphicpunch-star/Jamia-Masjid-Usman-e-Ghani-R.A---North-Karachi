@@ -4,6 +4,9 @@ import {
   FacilityItem,
   CommitteePerson,
   ZikrItem,
+  MadrasahInfo,
+  DonationOfficeInfo,
+  MosqueEventItem,
 } from '../types';
 
 export const MOSQUE_INFO = {
@@ -40,7 +43,7 @@ export const ANNOUNCEMENTS: AnnouncementItem[] = [
     date: '2026-11-13',
     hijriDate: '3 Jumada al-Thani 1448 AH',
     important: true,
-    time: 'Bayan 01:00 PM | Azan 01:40 PM | Jamaat 01:45 PM',
+    time: 'Bayan 01:10 PM | 2nd Azan 01:40 PM | Jamaat 01:50 PM',
     speakerEn: 'Maulana Younus Mansori (Khateeb-e-Masjid)',
     speakerUr: 'حضرت مولانا یونس منصوری صاحب (خطیب جامع مسجد عثمان غنی)',
     badgeEn: 'This Friday',
@@ -143,138 +146,79 @@ export const GALLERY_EVENTS: GalleryEventItem[] = [
     id: 'gal-1',
     titleEn: 'Grand Juma-tul-Mubarak Congregation & Weekly Bayan',
     titleUr: 'روح پرور اجتماع جمعۃ المبارک و خطاب',
-    date: 'August 2026',
+    date: 'Every Friday',
     category: 'events',
-    coverImage:
-      'https://images.unsplash.com/photo-1542810634-71277d95dcbb?auto=format&fit=crop&w=1200&q=80',
+    coverImage: '/images/hero_masjid_sanctuary.jpg',
     locationEn: 'Main Prayer Hall & Courtyard',
     locationUr: 'مرکزی نماز ہال و بیرونی صحن',
     attendees: '2,800+ Namazis',
     descriptionEn:
-      'Over 2,800 faithful attended the blessed Friday prayers and spiritual discourse at Jamia Masjid Usman-e-Ghani, Sector 5-A/1.',
+      'Over 2,800 faithful attend the blessed Friday prayers and spiritual discourse at Jamia Masjid Usman-e-Ghani, Sector 5-A/1.',
     descriptionUr:
-      'سیکٹر 5-اے/1 نارتھ کراچی میں جمعۃ المبارک کا پرشکوہ اجتماع جس میں 2800 سے زائد نمازیوں نے شرکت فرما کر خطبہ سنا اور نماز ادا کی۔',
+      'سیکٹر 5-اے/1 نارتھ کراچی میں جمعۃ المبارک کا پرشکوہ اجتماع جس میں ہزاروں نمازی شریک ہو کر خطبہ سنتے اور نماز ادا کرتے ہیں۔',
     images: [
       {
-        url: 'https://images.unsplash.com/photo-1542810634-71277d95dcbb?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Main Prayer Hall during Friday Congregation',
-        captionUr: 'خطبہ جمعہ کے دوران مرکزی ہال کا دلکش منظر',
+        url: '/images/hero_masjid_sanctuary.jpg',
+        captionEn: 'Main Prayer Hall during Congregation',
+        captionUr: 'مرکزی ہال میں باجماعت نماز کا روح پرور منظر',
       },
       {
-        url: 'https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Sujud and congregational unity during Friday prayer',
-        captionUr: 'باجماعت نماز کا روح پرور سجدہ ریز منظر',
-      },
-      {
-        url: 'https://images.unsplash.com/photo-1564769625905-50e93615e769?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Dua and supplication after Juma prayer',
-        captionUr: 'نمازِ جمعہ کے بعد ملک و ملت کی سلامتی کے لیے رقت آمیز دعا',
+        url: '/images/jumma_minbar_bayan.jpg',
+        captionEn: 'Minbar and Mihrab of the Prayer Hall',
+        captionUr: 'خطبہ جمعہ کے لیے منبر و محراب',
       },
     ],
   },
   {
     id: 'gal-2',
-    titleEn: 'Weekly Dars-e-Hadith & Spiritual Discourse',
-    titleUr: 'ہفتہ وار درسِ حدیث و فہمِ دین کی نشست',
-    date: 'July 2026',
+    titleEn: 'Daily Dars-e-Quran & Dar-ul-Quran Study Hall',
+    titleUr: 'روزانہ درسِ قرآن و دارالقرآن کتب خانہ',
+    date: 'Daily After Fajr',
     category: 'education',
-    coverImage:
-      'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
-    locationEn: 'Main Prayer Hall',
-    locationUr: 'مرکزی نماز ہال',
+    coverImage: '/images/dars_quran_manuscript.jpg',
+    locationEn: 'Main Prayer Hall & Library',
+    locationUr: 'مرکزی نماز ہال و کتب خانہ',
     attendees: 'Regular Community Attendees',
     descriptionEn:
-      'Weekly gathering of knowledge studying authentic Prophetic traditions from Sahih Bukhari and moral guidance for families and youth.',
+      'Daily morning gathering of Quranic Tafseer and study of authentic Islamic books inside the serene Dar-ul-Quran and Research Library.',
     descriptionUr:
-      'صحیح بخاری و ریاض الصالحین کی روشنی میں احادیثِ رسول ﷺ کے مطالعے اور اخلاقی تربیت کی ہفتہ وار پرنور نشست۔',
+      'روزانہ بعد نمازِ فجر تفسیرِ قرآن کی پرنور نشست اور دارالقرآن کتب خانے میں مستند دینی کتب کا مطالعہ۔',
     images: [
       {
-        url: 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'The Holy Quran recitation session',
-        captionUr: 'خوش الحانی کے ساتھ تلاوتِ کلام پاک',
+        url: '/images/dars_quran_manuscript.jpg',
+        captionEn: 'Daily Dars-e-Quran & Tafseer Study',
+        captionUr: 'روزانہ درسِ قرآن و تفسیر کی تیاری',
       },
       {
-        url: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Scholars delivering Hadith discourse',
-        captionUr: 'جید علمائے کرام کا فہمِ دین پر بیان',
+        url: '/images/madrasah_darul_quran.jpg',
+        captionEn: 'Dar-ul-Quran & Islamic Reference Library',
+        captionUr: 'دارالقرآن و اسلامی کتب خانہ',
       },
     ],
   },
   {
     id: 'gal-3',
-    titleEn: 'Modern Wudu Khana & 10 KV Solar System (16 Plates)',
-    titleUr: 'جدید وضو خانہ اور 10 کے وی سولر پروجیکٹ (16 پلیٹس)',
-    date: 'June 2026',
+    titleEn: 'Main Prayer Hall Interior & 10 KV Solar Power Backup',
+    titleUr: 'مرکزی نماز ہال اور 10 کے وی سولر سسٹم (16 پلیٹس)',
+    date: 'Year-Round Service',
     category: 'renovation',
-    coverImage:
-      'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=1200&q=80',
-    locationEn: 'Mosque Rooftop & Ground Facilities',
-    locationUr: 'مسجد کی چھت و گراؤنڈ فلور وضو ایریا',
+    coverImage: '/images/usman_ghani_masjid_interior.jpg',
+    locationEn: 'Main Hall & Rooftop Solar',
+    locationUr: 'مرکزی ہال و چھت سولر پینل ایریا',
     descriptionEn:
-      'Inauguration of the renovated marble wudu area equipped with automated water-saving taps and 10 KV solar panel generation.',
+      'Well-ventilated prayer sanctuary powered by 16 solar plates (10 KV hybrid system) providing uninterrupted ceiling fans, lighting, and wudu water pumps.',
     descriptionUr:
-      'مسجد کے سنگ مرمر سے آراستہ کشادہ وضو خانے کی تزئین و آرائش اور 16 سولر پلیٹس کے 10 KV سسٹم کی تنصیب۔',
+      'مسجد کے مرکزی ہال کی تزئین و آرائش اور 16 سولر پلیٹس کے 10 KV سسٹم کی تنصیب جس سے پنکھے اور لائٹس بلاتعطل چلتی ہیں۔',
     images: [
       {
-        url: 'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Clean, hygienic, and well-ventilated wudu facilities',
-        captionUr: 'صاف ستھرا، کشادہ اور جدید سہولیات سے آراستہ وضو خانہ',
+        url: '/images/usman_ghani_masjid_interior.jpg',
+        captionEn: 'Interior Sanctuary Prayer Hall of Jamia Masjid Usman-e-Ghani',
+        captionUr: 'جامع مسجد عثمانِ غنی کا مرکزی نماز ہال',
       },
       {
-        url: 'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Evening illumination of Jamia Masjid Usman-e-Ghani minarets',
-        captionUr: 'مسجد کے گنبد و مینار کا پرنور شام کا نظارہ',
-      },
-    ],
-  },
-  {
-    id: 'gal-4',
-    titleEn: 'Community Ration & Iftar Dastarkhwan Distribution',
-    titleUr: 'رمضان المبارک اجتماعی افطار دسترخوان و راشن پیکجز',
-    date: 'Ramadan 1447 / 2026',
-    category: 'ramadan',
-    coverImage:
-      'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=1200&q=80',
-    locationEn: 'Community Courtyard ST-11',
-    locationUr: 'مسجد کا مرکزی صحن',
-    attendees: '500+ daily Iftar & 300+ Families Ration',
-    descriptionEn:
-      'Serving daily freshly prepared Iftar to over 500 fasting Muslims and distributing monthly dry food rations to deserving North Karachi families.',
-    descriptionUr:
-      'روزانہ 500 سے زائد روزہ داروں کے لیے باوقار افطار اور مستحق خاندانوں میں شفافیت کے ساتھ راشن بیگز کی تقسیم۔',
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Community members preparing Iftar dates and water',
-        captionUr: 'روزہ داروں کے لیے افطار اور کھجوروں کا اہتمام',
-      },
-      {
-        url: 'https://images.unsplash.com/photo-1507692049790-de58290a4334?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Night Taraweeh prayer gathering in peaceful ambiance',
-        captionUr: 'نمازِ تراویح میں نمازیوں کی پرخلوص حاضری',
-      },
-    ],
-  },
-  {
-    id: 'gal-5',
-    titleEn: 'Eid-ul-Fitr & Eid-ul-Adha Grand Congregations',
-    titleUr: 'نمازِ عیدین (عید الفطر و عید الاضحیٰ) کے روح پرور اجتماعات',
-    date: 'Shawwal / Dhul Hijjah 1447',
-    category: 'events',
-    coverImage:
-      'https://images.unsplash.com/photo-1564769625905-50e93615e769?auto=format&fit=crop&w=1200&q=80',
-    locationEn: 'Main Hall & Outer Courtyard ST-11',
-    locationUr: 'مرکزی ہال و بیرونی صحن',
-    attendees: '3,500+ Namazis',
-    descriptionEn:
-      'Massive Eid congregational prayers organized across three floors and courtyard with disciplined rows and security coordination.',
-    descriptionUr:
-      'سیکٹر 5-اے/1 کے ہزاروں فرزندانِ اسلام کی عیدین میں شرکت، تکبیراتِ تشریق کی گونج اور دعاؤں کے مناظر۔',
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1564769625905-50e93615e769?auto=format&fit=crop&w=1200&q=80',
-        captionEn: 'Eid congregation in outer courtyard',
-        captionUr: 'عیدین کی نماز کا پرشکوہ اجتماع',
+        url: '/images/ramadan_hilal_lantern.jpg',
+        captionEn: 'Dusk Tranquility & Hilal Observation',
+        captionUr: 'غروبِ آفتاب کے وقت مسجد و ہلال کا روح پرور منظر',
       },
     ],
   },
@@ -587,14 +531,116 @@ export const ZIKR_ITEMS: ZikrItem[] = [
   },
 ];
 
-export const DONATION_INFO = {
-  accountTitle: 'Jamia Masjid Usman-e-Ghani Welfare Trust',
-  bankName: 'Meezan Bank Ltd (Islamic Banking)',
-  branch: 'North Karachi Sector 5-A/1 Branch (Code: 0142)',
-  accountNumber: '0142-0105893321',
-  iban: 'PK45MEZN0001420105893321',
-  easypaisa: '0300-2489110',
-  jazzcash: '0321-8294101',
-  noteEn: 'Donations are accepted for Masjid General Maintenance, Solar Energy, Madrasah Students Sponsorship, and Poor Family Ration.',
-  noteUr: 'عطیات مسجد کے عمومی اخراجات، سولر پروجیکٹ، طلبہ دینیہ کے تعلیمی اخراجات اور غرباء کے راشن کے لیے استعمال کیے جاتے ہیں۔ رسید مسجد دفتر سے ضرور حاصل کریں۔',
+export const DEFAULT_UPCOMING_EVENTS: MosqueEventItem[] = [];
+
+export const DEFAULT_MADRASAH_INFO: MadrasahInfo = {
+  titleEn: 'Dar-ul-Quran & Islamic Library',
+  titleUr: 'دارالقرآن و اسلامی کتب خانہ',
+  subtitleEn: 'Quran Nazra, Tajweed, Daily Tafseer & Authentic Reference Library',
+  subtitleUr: 'ناظرہ قرآن، تجوید، روزانہ درسِ تفسیر اور مستند اسلامی کتب خانہ',
+  descriptionEn:
+    'Dar-ul-Quran at Jamia Masjid Usman-e-Ghani (R.A) provides foundational Quranic recitation (Nazra & Tajweed) for children and youth alongside daily post-Fajr Tafseer gatherings and an accessible Islamic reading library.',
+  descriptionUr:
+    'جامع مسجد عثمانِ غنی رضی اللہ عنہ کا دارالقرآن بچوں اور نوجوانوں کو ناظرہ قرآن و تجوید کی بنیادی تعلیم، فجر کے بعد روزانہ درسِ تفسیر اور مطالعہ کے لیے مستند دینی کتب خانے کی سہولت فراہم کرتا ہے۔',
+  timingsEn: 'Nazra & Tajweed: Morning & Afternoon Shifts · Daily Tafseer: Immediately After Fajr',
+  timingsUr: 'ناظرہ و تجوید: صبح و دوپہر کے اوقات · روزانہ درسِ قرآن: نمازِ فجر کے فوراً بعد',
+  libraryHoursEn: 'Open Daily from Dhuhr until Isha',
+  libraryHoursUr: 'روزانہ نمازِ ظہر تا عشاء کھلا رہتا ہے',
+  libraryBooksCount: '2,500+',
+  programs: [
+    {
+      id: 'prog-nazra',
+      titleEn: 'Quran Nazra & Basic Qaida',
+      titleUr: 'ناظرہ قرآن و نورانی قاعدہ',
+      scheduleEn: 'Monday – Saturday (Morning & Afternoon)',
+      scheduleUr: 'پیر تا ہفتہ (صبح و شام کے اوقات)',
+      instructorEn: 'Qualified Qari & Madrasah Faculty',
+      instructorUr: 'مستند قراء و اساتذہ کرام',
+      active: true,
+    },
+    {
+      id: 'prog-tajweed',
+      titleEn: 'Tajweed & Makharij Improvement',
+      titleUr: 'تجوید و مخارج کی درستگی',
+      scheduleEn: 'After Asr & Evening Sessions',
+      scheduleUr: 'عصر کے بعد و مغرب تا عشاء نشست',
+      instructorEn: 'Dar-ul-Quran Teaching Staff',
+      instructorUr: 'اساتذہ دارالقرآن',
+      active: true,
+    },
+    {
+      id: 'prog-tafseer',
+      titleEn: 'Daily Dars-e-Quran & Tafseer',
+      titleUr: 'روزانہ درسِ قرآن و تفسیر',
+      scheduleEn: 'Daily Immediately After Fajr Jamaat',
+      scheduleUr: 'روزانہ نمازِ فجر کے فوراً بعد',
+      instructorEn: 'Maulana Younus Mansori (Khateeb-e-Masjid)',
+      instructorUr: 'مولانا یونس منصوری صاحب (خطیب جامع مسجد)',
+      active: true,
+    },
+  ],
+  admissionNoteEn:
+    'Note: Dar-ul-Quran conducts Nazra & Tajweed instruction (no residential Hifz program). Visit the Masjid Office or contact 0323-3469424 for enrollment guidance.',
+  admissionNoteUr:
+    'نوٹ: دارالقرآن میں ناظرہ و تجوید کی تعلیم دی جاتی ہے (رہائشی حفظ کی کلاسز نہیں ہیں)۔ داخلہ و معلومات کے لیے مسجد آفس یا 0323-3469424 پر رابطہ کریں۔',
+  contactPhone: '03233469424',
+  imageUrl: '/images/madrasah_darul_quran.jpg',
+};
+
+export const DEFAULT_DONATION_OFFICE_INFO: DonationOfficeInfo = {
+  officeTitleEn: 'Masjid Administration Office Only',
+  officeTitleUr: 'صرف جامع مسجد کے دفتر میں',
+  officeHoursEn: 'Open Daily · After Fajr until Isha (ST-11, Sector 5-A/1, North Karachi)',
+  officeHoursUr: 'روزانہ نمازِ فجر تا عشاء · ایس ٹی-11، سیکٹر 5-A/1، نارتھ کراچی',
+  addressEn: 'Masjid Office, Jamia Masjid Usman-e-Ghani (R.A), ST-11, Sector 5-A/1, North Karachi',
+  addressUr: 'مسجد آفس، جامع مسجد عثمانِ غنی رضی اللہ عنہ، ایس ٹی-11، سیکٹر 5-A/1، نارتھ کراچی',
+  helplineNumber: '0323 2456480',
+  supervisionEn: 'Managed strictly under Masjid Trust & Jamaat-e-Islami Karachi Administration',
+  supervisionUr: 'انتظامیہ جامع مسجد و جماعت اسلامی کراچی کی نگرانی میں شفاف نظام',
+  policyNoteEn:
+    'All Sadqaat, Zakat, Lillah, and Masjid construction contributions are accepted strictly in person at the Masjid Administration Office with an official numbered receipt. No online bank transfers or digital wallet accounts are operated.',
+  policyNoteUr:
+    'تمام صدقات، زکوٰۃ، للہ اور تعمیراتی عطیات صرف اور صرف جامع مسجد کے دفتر میں بالمشافہ وصول کیے جاتے ہیں اور باقاعدہ مستند رسید دی جاتی ہے۔ آن لائن بینک یا ایزی پیسہ/جاز کیش اکاؤنٹ استعمال نہیں کیا جاتا۔',
+  categories: [
+    {
+      id: 'sound_system',
+      titleEn: 'New Sound System',
+      titleUr: 'نیا ساؤنڈ سسٹم',
+      descriptionEn: 'Upgrading courtyard & prayer hall acoustic amplification for clear Azan & Khutbah.',
+      descriptionUr: 'اذان، خطبہ جمعہ اور درسِ قرآن کی واضح آواز کے لیے جدید ساؤنڈ سسٹم کی تنصیب۔',
+      active: true,
+    },
+    {
+      id: 'roof_construction',
+      titleEn: 'Masjid Roof Construction',
+      titleUr: 'مسجد کی چھت کی تعمیر',
+      descriptionEn: 'Structural waterproofing, insulation, and upper hall roof completion works.',
+      descriptionUr: 'مسجد کی بالائی چھت کی پختگی، واٹر پروفنگ اور تعمیراتی کام۔',
+      active: true,
+    },
+    {
+      id: 'misc_expenses',
+      titleEn: 'Masjid Miscellaneous Expenses',
+      titleUr: 'مسجد کے متفرق اخراجات',
+      descriptionEn: 'Solar power maintenance (10 KV system), Imam & Muazzin stipends, and utilities.',
+      descriptionUr: 'سولر سسٹم کی دیکھ بھال، ائمہ و مؤذنین کے مشاہرے اور مسجد کے یومیہ اخراجات۔',
+      active: true,
+    },
+    {
+      id: 'painting_coloring',
+      titleEn: 'Masjid Painting & Coloring',
+      titleUr: 'مسجد کی رنگ و روغن',
+      descriptionEn: 'Interior & exterior calligraphy restoration, wall painting, and dome maintenance.',
+      descriptionUr: 'مسجد کی اندرونی و بیرونی دیواروں، محراب اور گنبد کی رنگ و روغن اور تزئین۔',
+      active: true,
+    },
+    {
+      id: 'cleaning_maintenance',
+      titleEn: 'Masjid Cleaning & Maintenance',
+      titleUr: 'مسجد کی صفائی اور دیکھ بھال',
+      descriptionEn: 'Daily carpet care, wudu khana sanitation, and general prayer hall upkeep.',
+      descriptionUr: 'مسجد کے قالین، وضو خانہ اور نماز ہال کی روزانہ صفائی اور مرمتی کام۔',
+      active: true,
+    },
+  ],
 };

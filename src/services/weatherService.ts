@@ -1,4 +1,5 @@
 import { calculateMoonPhase } from './astronomyService';
+import { getKarachiParts } from '../utils/karachiTime';
 
 export interface CurrentWeather {
   temperature: number;
@@ -414,7 +415,8 @@ export function getAQILevel(aqi: number): {
 // Fallback Karachi data in case of offline network
 export function getFallbackKarachiWeather(): KarachiWeatherData {
   const now = new Date();
-  const hour = now.getHours();
+  const pkt = getKarachiParts(now);
+  const hour = pkt.hour;
   const isDay = hour >= 6 && hour < 18;
 
   // Generate 24 hours timeline
@@ -728,8 +730,8 @@ export async function fetchKarachiWeather(): Promise<KarachiWeatherData> {
       if (raw.daily && Array.isArray(raw.daily.time)) {
         for (let i = 0; i < Math.min(raw.daily.time.length, 7); i++) {
           const dateStr = raw.daily.time[i];
-          const dObj = new Date(dateStr);
-          const dayIdx = dObj.getDay();
+          const dObj = new Date(`${dateStr}T12:00:00+05:00`);
+          const dayIdx = getKarachiParts(dObj).weekdayIndex;
           const wCode = raw.daily.weather_code?.[i] ?? 0;
           const cond = getWeatherConditionInfo(wCode, true);
           const compass = getWindCompass(raw.daily.wind_direction_10m_dominant?.[i] ?? 240);
@@ -750,8 +752,8 @@ export async function fetchKarachiWeather(): Promise<KarachiWeatherData> {
             weatherCode: wCode,
             conditionUr: cond.conditionUr,
             conditionEn: cond.conditionEn,
-            sunrise: raw.daily.sunrise?.[i]?.split('T')[1] || '06:23 AM',
-            sunset: raw.daily.sunset?.[i]?.split('T')[1] || '06:19 PM',
+            sunrise: raw.daily.sunrise?.[i]?.split('T')[1] || '06:30 AM',
+            sunset: raw.daily.sunset?.[i]?.split('T')[1] || '06:15 PM',
             dayLength: '11h 56m',
             iconName: cond.iconName,
           });
@@ -760,13 +762,13 @@ export async function fetchKarachiWeather(): Promise<KarachiWeatherData> {
 
       const hourlyList: HourlyForecast[] = [];
       if (raw.hourly && Array.isArray(raw.hourly.time)) {
-        const currentHourStr = new Date().toISOString().slice(0, 13);
+        const currentHourStr = getKarachiParts(new Date()).hourKey;
         let startIdx = raw.hourly.time.findIndex((t: string) => t.startsWith(currentHourStr));
         if (startIdx === -1) startIdx = 0;
 
         for (let h = startIdx; h < Math.min(startIdx + 24, raw.hourly.time.length); h++) {
           const hTime = raw.hourly.time[h];
-          const hourNum = new Date(hTime).getHours();
+          const hourNum = parseInt(String(hTime).slice(11, 13), 10) || 0;
           const hIsDay = raw.hourly.is_day?.[h] === 1;
           const hCode = raw.hourly.weather_code?.[h] ?? 0;
           const hCond = getWeatherConditionInfo(hCode, hIsDay);

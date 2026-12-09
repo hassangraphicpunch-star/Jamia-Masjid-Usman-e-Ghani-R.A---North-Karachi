@@ -39,14 +39,16 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
 
   const isUrdu = language === 'ur';
 
-  // Extract custom or default announcements and Dars programs
-  const allAnnouncements = adminSettings?.customAnnouncements && adminSettings.customAnnouncements.length > 0
-    ? adminSettings.customAnnouncements
-    : ANNOUNCEMENTS;
+  // Strictly honor empty arrays saved by Admin (only default if undefined)
+  const allAnnouncements =
+    adminSettings?.customAnnouncements !== undefined
+      ? adminSettings.customAnnouncements
+      : ANNOUNCEMENTS;
 
-  const darsPrograms = (adminSettings?.darsPrograms && adminSettings.darsPrograms.length > 0
-    ? adminSettings.darsPrograms
-    : DEFAULT_DARS_PROGRAMS
+  const darsPrograms = (
+    adminSettings?.darsPrograms !== undefined
+      ? adminSettings.darsPrograms
+      : DEFAULT_DARS_PROGRAMS
   ).filter((d) => d.active);
 
   const categories = [

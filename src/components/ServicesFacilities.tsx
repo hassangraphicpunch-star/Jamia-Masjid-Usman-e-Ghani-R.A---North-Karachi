@@ -13,21 +13,23 @@ import {
   Check,
   MapPin,
 } from 'lucide-react';
-import { Language } from '../types';
+import { AdminPrayerSettings, Language } from '../types';
 import { FACILITIES, MOSQUE_INFO } from '../data/mockData';
 
 interface ServicesFacilitiesProps {
   language: Language;
+  adminSettings?: AdminPrayerSettings;
 }
 
 export const ServicesFacilities: React.FC<ServicesFacilitiesProps> = ({
   language,
+  adminSettings,
 }) => {
   const [copiedWA, setCopiedWA] = useState(false);
 
   const isUrdu = language === 'ur';
-  const whatsappNumber = '03233469424';
-  const whatsappLink = 'https://wa.me/923233469424';
+  const whatsappNumber = adminSettings?.madrasahInfo?.contactPhone || '03233469424';
+  const whatsappLink = `https://wa.me/92${whatsappNumber.replace(/[^0-9]/g, '').replace(/^0/, '')}`;
 
   const getIcon = (iconName: string) => {
     switch (iconName) {

@@ -21,6 +21,7 @@ import {
   MOSQUE_YOUTUBE_CONFIG,
   fetchYouTubeChannelVideos,
 } from '../services/youtubeService';
+import { formatKarachiGregorianDate } from '../utils/karachiTime';
 
 interface MosqueVideoSectionProps {
   language: Language;
@@ -53,8 +54,8 @@ export const MosqueVideoSection: React.FC<MosqueVideoSectionProps> = ({
             titleUr: v.title,
             category: 'juma',
             videoUrl: v.url,
-            thumbnailUrl: v.thumbnailUrl,
-            date: v.published_at ? new Date(v.published_at).toLocaleDateString() : 'Recent',
+            thumbnailUrl: v.thumbnailUrl || '/images/jumma_minbar_bayan.jpg',
+            date: v.published_at ? formatKarachiGregorianDate(new Date(v.published_at), language) : 'Recent',
             speakerEn: 'Jamia Masjid Usman-e-Ghani',
             speakerUr: 'جامع مسجد عثمانِ غنی نارتھ کراچی',
             descriptionEn: `Official recording from Mosque YouTube Channel (${MOSQUE_YOUTUBE_CONFIG.channelId})`,
@@ -70,7 +71,7 @@ export const MosqueVideoSection: React.FC<MosqueVideoSectionProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [language]);
 
   const allVideos: MosqueVideoItem[] = useMemo(() => {
     const list = mediaSettings?.videoList && mediaSettings.videoList.length > 0
@@ -162,7 +163,7 @@ export const MosqueVideoSection: React.FC<MosqueVideoSectionProps> = ({
 
   return (
     <section
-      id="mosque-videos"
+      id="video-gallery"
       className="py-14 sm:py-18 bg-stone-900/50 border-t border-stone-800 relative overflow-hidden"
     >
       {/* Decorative ambient background glows */}

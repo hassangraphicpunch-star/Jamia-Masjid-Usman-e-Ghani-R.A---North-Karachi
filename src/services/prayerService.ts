@@ -16,10 +16,24 @@ import {
   DEFAULT_PRAYER_METHOD,
   MethodDetails,
 } from '../data/prayerMethodsData';
+import {
+  DEFAULT_DONATION_OFFICE_INFO,
+  DEFAULT_MADRASAH_INFO,
+  DEFAULT_UPCOMING_EVENTS,
+} from '../data/mockData';
 import { getAccurateHijriDate } from './astronomyService';
+import { getKarachiParts, makeKarachiDate } from '../utils/karachiTime';
 
 export { PRAYER_CALCULATION_METHODS, DEFAULT_PRAYER_METHOD };
 export type { MethodDetails, PrayerCalculationMethod };
+
+export function sanitizeLocalImageUrl(url: string | undefined, fallback: string): string {
+  if (!url || !url.trim()) return fallback;
+  if (url.includes('unsplash.com') || url.includes('picsum.photos') || url.includes('placeholder.com')) {
+    return fallback;
+  }
+  return url;
+}
 
 // Official Coordinates & Qibla Calculation for Jamia Masjid Usman-e-Ghani, Sector 5-A/1, North Karachi, Pakistan
 export const MOSQUE_COORDINATES = {
@@ -66,52 +80,34 @@ export const CURATED_IMAGE_PRESETS = [
     url: '/images/masjid_logo.jpg',
   },
   {
+    id: 'img-hero-sanctuary',
+    title: 'Twilight Prayer Sanctuary (جامع مسجد مرکزی ہال شام کا منظر)',
+    category: 'mosque',
+    url: '/images/hero_masjid_sanctuary.jpg',
+  },
+  {
     id: 'img-quran-1',
-    title: 'Holy Quran with Golden Illumination (درسِ قرآن و تفسیر)',
+    title: 'Holy Quran Manuscript on Rehal (درسِ قرآن و تفسیر)',
     category: 'quran',
-    url: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/dars_quran_manuscript.jpg',
   },
   {
-    id: 'img-quran-2',
-    title: 'Noble Quran on Wooden Rehal (قرآن پاک و رحل)',
-    category: 'quran',
-    url: 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'img-quran-3',
-    title: 'Open Quran with Rosary Tasbih (درسِ حدیث و تلاوت)',
-    category: 'quran',
-    url: 'https://images.unsplash.com/photo-1597935258735-e254c183921e?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'img-mosque-1',
-    title: 'Grand Mosque Dome & Minarets (جامع مسجد گنبد و مینار)',
-    category: 'mosque',
-    url: 'https://images.unsplash.com/photo-1542810634-71277d95dcbb?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'img-mosque-2',
-    title: 'Islamic Architectural Arch & Lanterns (مسجد محراب و روشنی)',
-    category: 'mosque',
-    url: 'https://images.unsplash.com/photo-1564769625905-50e93615e769?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'img-mosque-3',
-    title: 'Illuminated Mosque Night View (مسجد کا دلکش شبینہ منظر)',
-    category: 'mosque',
-    url: 'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    id: 'img-education-1',
-    title: 'Quranic Learning & Islamic Study (شعبہ تعلیم و ناظرہ)',
+    id: 'img-madrasah-1',
+    title: 'Dar-ul-Quran & Islamic Library (دارالقرآن و اسلامی کتب خانہ)',
     category: 'education',
-    url: 'https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/madrasah_darul_quran.jpg',
   },
   {
-    id: 'img-education-2',
-    title: 'Islamic Calligraphy & Sacred Art (اسلامی خطاطی)',
-    category: 'education',
-    url: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=1200&q=80',
+    id: 'img-jumma-minbar',
+    title: 'Teakwood Minbar & Mihrab (منبر و محراب خطبہ جمعہ)',
+    category: 'mosque',
+    url: '/images/jumma_minbar_bayan.jpg',
+  },
+  {
+    id: 'img-ramadan-hilal',
+    title: 'Crescent Moon & Mosque Domes (ہلالِ رمضان و مینار)',
+    category: 'mosque',
+    url: '/images/ramadan_hilal_lantern.jpg',
   },
 ];
 
@@ -125,7 +121,7 @@ export const CURATED_VIDEO_PRESETS: MosqueVideoItem[] = [
     speakerUr: 'حضرت مولانا یونس منصوری صاحب (خطیب جامع مسجد)',
     category: 'juma',
     videoUrl: 'https://www.youtube.com/watch?v=f-B3iCjHqf4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
+    thumbnailUrl: '/images/jumma_minbar_bayan.jpg',
     duration: '42:15',
     date: 'Every Friday',
     isLive: false,
@@ -140,7 +136,7 @@ export const CURATED_VIDEO_PRESETS: MosqueVideoItem[] = [
     speakerUr: 'حضرت مولانا یونس منصوری صاحب',
     category: 'dars',
     videoUrl: 'https://www.youtube.com/watch?v=eY0iCjZ7qK0',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+    thumbnailUrl: '/images/dars_quran_manuscript.jpg',
     duration: '24:30',
     date: 'Daily Series',
     isLive: false,
@@ -155,7 +151,7 @@ export const CURATED_VIDEO_PRESETS: MosqueVideoItem[] = [
     speakerUr: 'قاری محمد بلال صاحب (امام و قاری جامع مسجد)',
     category: 'tilawat',
     videoUrl: 'https://www.youtube.com/watch?v=fXv3qG6KqK8',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1597935258735-e254c183921e?auto=format&fit=crop&w=1200&q=80',
+    thumbnailUrl: '/images/madrasah_darul_quran.jpg',
     duration: '18:50',
     date: 'Quran Series',
     isLive: false,
@@ -170,7 +166,7 @@ export const CURATED_VIDEO_PRESETS: MosqueVideoItem[] = [
     speakerUr: 'لائیو نشریات بیت اللہ و روضۂ رسول ﷺ',
     category: 'live',
     videoUrl: 'https://www.youtube.com/watch?v=5_aGvxrY9-Y',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1542810634-71277d95dcbb?auto=format&fit=crop&w=1200&q=80',
+    thumbnailUrl: '/images/hero_masjid_sanctuary.jpg',
     duration: '24/7 Live',
     date: 'Live Feed',
     isLive: true,
@@ -245,7 +241,7 @@ export const DEFAULT_DARS_PROGRAMS: DarseQuranProgram[] = [
     topicUr: 'تفسیر سورۃ البقرہ، آسان ترجمہ و فہم قرآن مع روزمرہ کی مسنون دعائیں و ضروری مسائل',
     locationEn: 'Main Prayer Hall (Ground Floor)',
     locationUr: 'مرکزی نماز ہال (گراؤنڈ فلور)',
-    imageUrl: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+    imageUrl: '/images/dars_quran_manuscript.jpg',
     active: true,
     notesEn: 'Open for all brothers. Recordings available on request.',
     notesUr: 'تمام اہل علاقہ و نمازیوں کے لیے عام شرکت کی دعوت ہے۔',
@@ -264,7 +260,7 @@ export const DEFAULT_DARS_PROGRAMS: DarseQuranProgram[] = [
     topicUr: 'منتخب احادیث نبویہ (ریاض الصالحین) اخلاق، حلال روزی اور حقوق العباد کی اہمیت',
     locationEn: 'Main Prayer Hall',
     locationUr: 'مرکزی نماز ہال',
-    imageUrl: 'https://images.unsplash.com/photo-1597935258735-e254c183921e?auto=format&fit=crop&w=1200&q=80',
+    imageUrl: '/images/madrasah_darul_quran.jpg',
     active: true,
     notesEn: 'Family and youth are especially encouraged to attend.',
     notesUr: 'نوجوانوں اور بزرگوں کے لیے خصوصی اصلاحی و فکری نشست۔',
@@ -283,7 +279,7 @@ export const DEFAULT_DARS_PROGRAMS: DarseQuranProgram[] = [
     topicUr: 'معاشرتی مسائل، اسلامی تعلیمات اور ایمانی زندگی پر جامع و مدلل بیان',
     locationEn: 'All Mosque Halls & Courtyard',
     locationUr: 'تمام ہالز و صحنِ مسجد',
-    imageUrl: 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
+    imageUrl: '/images/jumma_minbar_bayan.jpg',
     active: true,
     notesEn: 'Live audio system across all floors and overflow galleries.',
     notesUr: 'مسجد کے تمام فلورز پر ڈیجیٹل آڈیو سسٹم کے ذریعے واضح آواز کا انتظام۔',
@@ -291,9 +287,9 @@ export const DEFAULT_DARS_PROGRAMS: DarseQuranProgram[] = [
 ];
 
 export const DEFAULT_MEDIA_SETTINGS: MosqueMediaSettings = {
-  heroBannerImage: '/images/usman_ghani_masjid_interior.jpg',
-  darsPosterImage: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
-  darulQuranImage: 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
+  heroBannerImage: '/images/hero_masjid_sanctuary.jpg',
+  darsPosterImage: '/images/dars_quran_manuscript.jpg',
+  darulQuranImage: '/images/madrasah_darul_quran.jpg',
   // Video defaults
   featuredVideoUrl: 'https://www.youtube.com/watch?v=f-B3iCjHqf4',
   featuredVideoTitleEn: 'Friday Juma Bayan & Khutbah - Live & Recorded Bayanat',
@@ -308,18 +304,6 @@ export const DEFAULT_MEDIA_SETTINGS: MosqueMediaSettings = {
   videoList: CURATED_VIDEO_PRESETS,
 };
 
-// Default settings configured for Jamia Masjid Usman-e-Ghani:
-// Fajr Jamaat is 06:30 AM
-// Ishraq is 12 mins after Tuloo (or custom)
-// Dhuhr Jamaat is 01:30 PM
-// Asr Jamaat is 04:30 PM
-// Maghrib Jamaat is 5 mins after Maghrib Azan
-// Isha Jamaat is 07:45 PM
-// Jumma Azan 1 is 12:50 PM
-// Jumma Bayan is 01:10 PM
-// Jumma Azan 2 is 01:40 PM
-// Jumma Khutbah is 01:45 PM
-// Jumma Jamaat is 01:50 PM
 export const DEFAULT_ADMIN_SETTINGS: AdminPrayerSettings = {
   fajrJamaat: '06:30 AM',
   dhuhrJamaat: '01:30 PM',
@@ -338,7 +322,7 @@ export const DEFAULT_ADMIN_SETTINGS: AdminPrayerSettings = {
   ishraqTime: '+12 mins after Tuloo',
   // Chasht (Salat al-Duha) & Zawal (Makruh) Times
   chashtTime: '08:45 AM - 11:30 AM',
-  zawalTime: '', // Automatically changes daily based on astronomical solar noon (Dhuhr start & Subh Sadiq)
+  zawalTime: '', // Automatically changes daily based on astronomical solar noon
   // Ramadan Timing and Demo Settings (Displayed only in Ramadan or Demo Mode)
   ramadanDemoMode: false,
   ramadanSehriTime: '05:00 AM',
@@ -351,6 +335,9 @@ export const DEFAULT_ADMIN_SETTINGS: AdminPrayerSettings = {
   alertBannerUr: '',
   darsPrograms: DEFAULT_DARS_PROGRAMS,
   mediaSettings: DEFAULT_MEDIA_SETTINGS,
+  upcomingEvents: DEFAULT_UPCOMING_EVENTS,
+  madrasahInfo: DEFAULT_MADRASAH_INFO,
+  donationInfo: DEFAULT_DONATION_OFFICE_INFO,
   defaultAzanVoice: 'makkah',
   autoPlayAzan: true,
   azanVolume: 0.85,
@@ -479,12 +466,38 @@ export function getStoredAdminSettings(): AdminPrayerSettings {
         }
       }
 
-      // If the old placeholder hero image was stored, upgrade to the real mosque interior photo
-      if (
-        merged.mediaSettings?.heroBannerImage ===
-        'https://images.unsplash.com/photo-1542810634-71277d95dcbb?auto=format&fit=crop&w=1600&q=80'
-      ) {
-        merged.mediaSettings.heroBannerImage = DEFAULT_MEDIA_SETTINGS.heroBannerImage;
+      // Sanitize any external Unsplash URLs cached from legacy state
+      if (merged.mediaSettings) {
+        merged.mediaSettings.heroBannerImage = sanitizeLocalImageUrl(
+          merged.mediaSettings.heroBannerImage,
+          DEFAULT_MEDIA_SETTINGS.heroBannerImage || '/images/hero_masjid_sanctuary.jpg'
+        );
+        merged.mediaSettings.darsPosterImage = sanitizeLocalImageUrl(
+          merged.mediaSettings.darsPosterImage,
+          DEFAULT_MEDIA_SETTINGS.darsPosterImage || '/images/dars_quran_manuscript.jpg'
+        );
+        merged.mediaSettings.darulQuranImage = sanitizeLocalImageUrl(
+          merged.mediaSettings.darulQuranImage,
+          DEFAULT_MEDIA_SETTINGS.darulQuranImage || '/images/madrasah_darul_quran.jpg'
+        );
+        if (Array.isArray(merged.mediaSettings.videoList)) {
+          merged.mediaSettings.videoList = merged.mediaSettings.videoList.map((v) => ({
+            ...v,
+            thumbnailUrl: sanitizeLocalImageUrl(v.thumbnailUrl, '/images/jumma_minbar_bayan.jpg'),
+          }));
+        }
+      }
+      if (Array.isArray(merged.darsPrograms)) {
+        merged.darsPrograms = merged.darsPrograms.map((p) => ({
+          ...p,
+          imageUrl: sanitizeLocalImageUrl(p.imageUrl, '/images/dars_quran_manuscript.jpg'),
+        }));
+      }
+      if (merged.madrasahInfo) {
+        merged.madrasahInfo.imageUrl = sanitizeLocalImageUrl(
+          merged.madrasahInfo.imageUrl,
+          '/images/madrasah_darul_quran.jpg'
+        );
       }
       return merged;
     }
@@ -509,6 +522,10 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
         const merged: AdminPrayerSettings = {
           ...DEFAULT_ADMIN_SETTINGS,
           ...data.settings,
+          mediaSettings: {
+            ...DEFAULT_MEDIA_SETTINGS,
+            ...(data.settings.mediaSettings || {}),
+          },
         };
 
         if (!merged.fajrJamaat || merged.fajrJamaat === '06:25 AM' || merged.fajrJamaat === '06:20 AM' || merged.fajrJamaat === '06:15 AM' || merged.fajrJamaat === '06:10 AM' || merged.fajrJamaat === '06:05 AM' || merged.fajrJamaat === '06:00 AM' || merged.fajrJamaat === '05:55 AM' || merged.fajrJamaat === '05:45 AM' || merged.fajrJamaat === '05:40 AM' || merged.fajrJamaat === '05:50 AM') {
@@ -524,6 +541,21 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
 
         if (!merged.ishaJamaat || merged.ishaJamaat === '08:00 PM' || merged.ishaJamaat === '08:45 PM' || merged.ishaJamaat === '08:30 PM' || merged.ishaJamaat === '08:15 PM') {
           merged.ishaJamaat = '07:45 PM';
+        }
+
+        if (merged.mediaSettings) {
+          merged.mediaSettings.heroBannerImage = sanitizeLocalImageUrl(
+            merged.mediaSettings.heroBannerImage,
+            DEFAULT_MEDIA_SETTINGS.heroBannerImage || '/images/hero_masjid_sanctuary.jpg'
+          );
+          merged.mediaSettings.darsPosterImage = sanitizeLocalImageUrl(
+            merged.mediaSettings.darsPosterImage,
+            DEFAULT_MEDIA_SETTINGS.darsPosterImage || '/images/dars_quran_manuscript.jpg'
+          );
+          merged.mediaSettings.darulQuranImage = sanitizeLocalImageUrl(
+            merged.mediaSettings.darulQuranImage,
+            DEFAULT_MEDIA_SETTINGS.darulQuranImage || '/images/madrasah_darul_quran.jpg'
+          );
         }
 
         // Cache locally for offline resilience
@@ -1011,7 +1043,7 @@ export function evaluateSunriseRestriction(
     id: 'sunrise',
     nameEn: 'Sunrise (Tuloo-e-Aftab)',
     nameUr: 'طلوعِ آفتاب',
-    shortNoticeEn: 'Sunrise: Namaz parhna  mana hai.',
+    shortNoticeEn: 'Sunrise: Namaz parhna mana hai.',
     shortNoticeUr: 'طلوعِ آفتاب: نماز پڑھنا منع ہے۔',
     status,
     statusLabelEn,
@@ -1082,7 +1114,7 @@ export function evaluateZawalRestriction(
     id: 'zawal',
     nameEn: 'Zawal (Solar Noon / Istiwa)',
     nameUr: 'وقتِ زوال (استواءِ شمس)',
-    shortNoticeEn: 'Zawal: Namaz parhna  mana hai.',
+    shortNoticeEn: 'Zawal: Namaz parhna mana hai.',
     shortNoticeUr: 'وقتِ زوال: نماز پڑھنا منع ہے۔',
     status,
     statusLabelEn,
@@ -1155,7 +1187,8 @@ export function evaluateZawalStatus(zawalTimeStr: string, now = new Date()): {
 
 // Fallback high-accuracy Hanafi Karachi calculation algorithm for Karachi coordinates
 export function getLocalKarachiPrayerTimes(date = new Date()): PrayerTimesApiResponse {
-  const month = date.getMonth(); // 0 to 11
+  const pkt = getKarachiParts(date);
+  const month = pkt.monthIndex; // 0 to 11
   
   // Approximate standard Hanafi prayer times table for North Karachi across months
   const monthlyTables = [
@@ -1188,7 +1221,7 @@ export function getLocalKarachiPrayerTimes(date = new Date()): PrayerTimesApiRes
     isha: current.isha,
     midnight: '00:05',
     lastThird: '03:15',
-    date: date.toISOString().split('T')[0],
+    date: pkt.dateKey,
     hijriDate: {
       day: accurateHijri.day.toString(),
       month: {
@@ -1386,7 +1419,8 @@ export function computeNextPrayer(
   progressPercent: number;
   iqamahCountdown: IqamahCountdownState | null;
 } {
-  const currentMinutes = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const pkt = getKarachiParts(now);
+  const currentMinutes = pkt.hour * 60 + pkt.minute + pkt.second / 60;
   
   const prayerList = [
     { id: 'fajr' as const, nameEn: 'Fajr', nameUr: 'فجر', timeStr: times.fajr, jamaat: jamaatTimes.fajr },
@@ -1423,21 +1457,28 @@ export function computeNextPrayer(
     isNextDay = true;
   }
 
-  // Calculate target Date and prayer window dates
-  let currentPrayerDate = new Date(now);
+  // Calculate target Date and prayer window dates in Asia/Karachi
   const curMins = currentPrayer.minutes;
-  currentPrayerDate.setHours(Math.floor(curMins / 60), curMins % 60, 0, 0);
+  const currentDayOffset = !isNextDay && currentMinutes < listWithMinutes[0].minutes ? -1 : 0;
+  const currentPrayerDate = makeKarachiDate(
+    pkt.year,
+    pkt.monthIndex,
+    pkt.day + currentDayOffset,
+    Math.floor(curMins / 60),
+    curMins % 60,
+    0
+  );
 
-  let targetDate = new Date(now);
   const targetMins = nextPrayer.minutes;
-  targetDate.setHours(Math.floor(targetMins / 60), targetMins % 60, 0, 0);
-
-  if (isNextDay) {
-    targetDate.setDate(targetDate.getDate() + 1);
-  } else if (currentMinutes < listWithMinutes[0].minutes) {
-    // Current time is before Fajr today, so current prayer started yesterday at Isha
-    currentPrayerDate.setDate(currentPrayerDate.getDate() - 1);
-  }
+  const targetDayOffset = isNextDay ? 1 : 0;
+  const targetDate = makeKarachiDate(
+    pkt.year,
+    pkt.monthIndex,
+    pkt.day + targetDayOffset,
+    Math.floor(targetMins / 60),
+    targetMins % 60,
+    0
+  );
 
   const totalWindowSeconds = Math.max(
     1,
@@ -1453,9 +1494,8 @@ export function computeNextPrayer(
     Math.max(0, Math.round((elapsedSeconds / totalWindowSeconds) * 100))
   );
 
-  // Compute live Iqamah Countdown & Status
-  // Checks if current time is between any prayer's Adhan and Jamaat, or within 15 mins of Jamaat (congregation window)
-  const isFriday = now.getDay() === 5;
+  // Compute live Iqamah Countdown & Status in Asia/Karachi
+  const isFriday = pkt.weekdayIndex === 5;
   const congregationalPrayers = [
     {
       id: 'fajr' as const,
@@ -1509,14 +1549,24 @@ export function computeNextPrayer(
     const adhanMins = timeStringToMinutes(cp.adhanStr);
     const jamaatMins = timeStringToMinutes(cp.jamaatStr);
 
-    const adhanDate = new Date(now);
-    adhanDate.setHours(Math.floor(adhanMins / 60), adhanMins % 60, 0, 0);
+    const adhanDate = makeKarachiDate(
+      pkt.year,
+      pkt.monthIndex,
+      pkt.day,
+      Math.floor(adhanMins / 60),
+      adhanMins % 60,
+      0
+    );
 
-    const jamaatDate = new Date(now);
-    jamaatDate.setHours(Math.floor(jamaatMins / 60), jamaatMins % 60, 0, 0);
-    if (jamaatDate.getTime() < adhanDate.getTime()) {
-      jamaatDate.setDate(jamaatDate.getDate() + 1);
-    }
+    const jamaatNextDay = jamaatMins < adhanMins ? 1 : 0;
+    const jamaatDate = makeKarachiDate(
+      pkt.year,
+      pkt.monthIndex,
+      pkt.day + jamaatNextDay,
+      Math.floor(jamaatMins / 60),
+      jamaatMins % 60,
+      0
+    );
 
     // Grace congregation window (15 mins after Jamaat starts)
     const congregationEnd = new Date(jamaatDate.getTime() + 15 * 60 * 1000);

@@ -28,19 +28,29 @@ interface MosqueChatbotProps {
   onOpenRamadanModal?: () => void;
 }
 
+interface ChatActionButton {
+  labelUr: string;
+  labelEn: string;
+  onClick?: () => void;
+  href?: string;
+  query?: string;
+}
+
 interface ChatMessage {
   id: string;
   sender: 'bot' | 'user';
   textUr: string;
   textEn: string;
-  actionButtons?: {
-    labelUr: string;
-    labelEn: string;
-    onClick?: () => void;
-    query?: string;
-  }[];
+  actionButtons?: ChatActionButton[];
   timestamp: string;
 }
+
+const getKarachiTimestamp = () =>
+  new Date().toLocaleTimeString('en-US', {
+    timeZone: 'Asia/Karachi',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
   language,
@@ -73,7 +83,7 @@ export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
         { labelUr: '📚 اسلامی کتب خانہ', labelEn: '📚 Islamic Library', query: 'library' },
         { labelUr: '🌤️ کراچی موسم', labelEn: '🌤️ Karachi Weather', query: 'weather' },
       ],
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: getKarachiTimestamp(),
     },
   ];
 
@@ -101,7 +111,7 @@ export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
       ? (adminSettings?.jummaKhateebUr || 'حضرت مولانا یونس منصوری صاحب')
       : (adminSettings?.jummaKhateebEn || 'Maulana Younus Mansori');
 
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const now = getKarachiTimestamp();
 
     // Prayer Times Query
     if (
@@ -165,7 +175,7 @@ export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
           {
             labelUr: 'واٹس ایپ پر رابطہ (03232456480)',
             labelEn: 'WhatsApp (03232456480)',
-            onClick: () => window.open('https://wa.me/923232456480', '_blank'),
+            href: 'https://wa.me/923232456480',
           },
         ],
         timestamp: now,
@@ -192,7 +202,7 @@ export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
           {
             labelUr: 'گوگل میپس پر کھولیں',
             labelEn: 'Open Google Maps',
-            onClick: () => window.open('https://maps.google.com/?q=24.9961,67.0673', '_blank'),
+            href: 'https://maps.google.com/?q=24.9961,67.0673',
           },
         ],
         timestamp: now,
@@ -366,7 +376,7 @@ export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
     const text = (textToSend || inputText).trim();
     if (!text) return;
 
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const now = getKarachiTimestamp();
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: 'user',
@@ -486,21 +496,33 @@ export const MosqueChatbot: React.FC<MosqueChatbotProps> = ({
                 {/* Message Action Buttons / Quick Chips */}
                 {m.actionButtons && m.actionButtons.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-2 max-w-[90%]">
-                    {m.actionButtons.map((btn, bIdx) => (
-                      <button
-                        key={bIdx}
-                        onClick={() => {
-                          if (btn.onClick) {
-                            btn.onClick();
-                          } else if (btn.query) {
-                            handleQuickQuery(btn.query);
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-stone-900/90 hover:bg-emerald-950 text-stone-300 hover:text-emerald-300 border border-stone-800 hover:border-emerald-600/60 text-[11px] font-medium transition-all"
-                      >
-                        {isUrdu ? btn.labelUr : btn.labelEn}
-                      </button>
-                    ))}
+                    {m.actionButtons.map((btn, bIdx) =>
+                      btn.href ? (
+                        <a
+                          key={bIdx}
+                          href={btn.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-stone-900/90 hover:bg-emerald-950 text-stone-300 hover:text-emerald-300 border border-stone-800 hover:border-emerald-600/60 text-[11px] font-medium transition-all inline-flex items-center"
+                        >
+                          {isUrdu ? btn.labelUr : btn.labelEn}
+                        </a>
+                      ) : (
+                        <button
+                          key={bIdx}
+                          onClick={() => {
+                            if (btn.onClick) {
+                              btn.onClick();
+                            } else if (btn.query) {
+                              handleQuickQuery(btn.query);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-stone-900/90 hover:bg-emerald-950 text-stone-300 hover:text-emerald-300 border border-stone-800 hover:border-emerald-600/60 text-[11px] font-medium transition-all"
+                        >
+                          {isUrdu ? btn.labelUr : btn.labelEn}
+                        </button>
+                      )
+                    )}
                   </div>
                 )}
 

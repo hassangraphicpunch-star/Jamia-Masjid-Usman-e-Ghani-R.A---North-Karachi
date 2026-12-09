@@ -446,10 +446,7 @@ export const VisitorAnalyticsPanel: React.FC<VisitorAnalyticsPanelProps> = ({
         <div className="p-3.5 rounded-xl bg-[#111827] border border-emerald-700/50 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-              </span>
+              <span className="inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
               <h5 className="text-xs font-bold text-white uppercase tracking-wide">
                 {isUrdu ? 'ریئل ٹائم ٹریفک مانیٹر' : 'Real-Time Traffic Activity'}
               </h5>

@@ -1240,15 +1240,19 @@ p, h1, h2, h3, h4, h5, h6 {
     color: black !important;
   }
 
-  /* When printing from Ramadan Calendar Modal */
-  body.printing-ramadan-calendar * {
+  /* When printing from Ramadan Calendar or Monthly Timetable Modal */
+  body.printing-ramadan-calendar *,
+  body.printing-monthly-timetable * {
     visibility: hidden;
   }
   body.printing-ramadan-calendar #ramadan-printable-area,
-  body.printing-ramadan-calendar #ramadan-printable-area * {
+  body.printing-ramadan-calendar #ramadan-printable-area *,
+  body.printing-monthly-timetable #monthly-printable-area,
+  body.printing-monthly-timetable #monthly-printable-area * {
     visibility: visible;
   }
-  body.printing-ramadan-calendar #ramadan-printable-area {
+  body.printing-ramadan-calendar #ramadan-printable-area,
+  body.printing-monthly-timetable #monthly-printable-area {
     position: absolute;
     left: 0;
     top: 0;
@@ -1261,14 +1265,17 @@ p, h1, h2, h3, h4, h5, h6 {
     box-shadow: none !important;
   }
 
-  body.printing-ramadan-calendar table {
+  body.printing-ramadan-calendar table,
+  body.printing-monthly-timetable table {
     width: 100% !important;
     border-collapse: collapse !important;
     font-size: 9px !important;
   }
 
   body.printing-ramadan-calendar th,
-  body.printing-ramadan-calendar td {
+  body.printing-ramadan-calendar td,
+  body.printing-monthly-timetable th,
+  body.printing-monthly-timetable td {
     border: 1px solid #444 !important;
     padding: 3px 4px !important;
     color: black !important;
@@ -1276,7 +1283,8 @@ p, h1, h2, h3, h4, h5, h6 {
     text-align: center !important;
   }
 
-  body.printing-ramadan-calendar th {
+  body.printing-ramadan-calendar th,
+  body.printing-monthly-timetable th {
     background-color: #f2f2f2 !important;
     font-weight: bold !important;
   }

@@ -87,6 +87,7 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
   const [deliveryOption, setDeliveryOption] = useState<'push_and_banner' | 'banner_only'>(
     'push_and_banner'
   );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const loadData = useCallback(async () => {
     if (!authToken) return;
@@ -234,8 +235,8 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
     await loadData();
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('Delete this emergency announcement permanently?')) return;
+  const handleDeleteConfirmed = async (id: number) => {
+    setConfirmDeleteId(null);
     await fetch(`/api/admin/emergency/${id}`, {
       method: 'DELETE',
       credentials: 'same-origin',
@@ -544,14 +545,33 @@ export const EmergencyAnnouncementsPanel: React.FC<EmergencyAnnouncementsPanelPr
                       <span>Resend</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(row.id)}
-                    className="p-2 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteId === row.id ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteConfirmed(row.id)}
+                        className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold"
+                      >
+                        {isUrdu ? 'تصدیق' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px]"
+                      >
+                        {isUrdu ? 'نہیں' : 'No'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(row.id)}
+                      className="p-2 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

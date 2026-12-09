@@ -20,6 +20,7 @@ import {
   Info,
   Globe,
   Share2,
+  AlertCircle,
 } from 'lucide-react';
 import { Language } from '../types';
 import { MOSQUE_INFO } from '../data/mockData';
@@ -32,7 +33,9 @@ interface QiblaAndLocationProps {
 export const QiblaAndLocation: React.FC<QiblaAndLocationProps> = ({
   language,
 }) => {
-  const [inquirySent, setInquirySent] = useState(false);
+  const [inquiryRefId, setInquiryRefId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [copiedQibla, setCopiedQibla] = useState(false);
   const [formData, setFormData] = useState({
@@ -121,13 +124,46 @@ export const QiblaAndLocation: React.FC<QiblaAndLocationProps> = ({
     }
   }, [isAligned, isCompassActive, useSimulator]);
 
-  const handleInquirySubmit = (e: React.FormEvent) => {
+  const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setInquirySent(true);
-    setTimeout(() => {
-      setInquirySent(false);
+    setSubmitError(null);
+
+    if (!formData.name.trim() || !formData.phone.trim() || !formData.message.trim()) {
+      setSubmitError(
+        isUrdu ? 'براہِ کرم تمام ضروری خانے پُر کریں۔' : 'Please fill in all required fields.'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          phone: formData.phone.trim(),
+          subject: formData.subject,
+          message: formData.message.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || 'Could not submit your inquiry. Please try again.');
+      }
+      setInquiryRefId(data.inquiry?.id || `INQ-${Date.now()}`);
       setFormData({ name: '', phone: '', subject: 'general', message: '' });
-    }, 3000);
+    } catch (err: unknown) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : isUrdu
+          ? 'پیغام بھیجنے میں خرابی آئی، براہِ کرم دوبارہ کوشش کریں۔'
+          : 'Failed to submit inquiry. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const googleMapsUrl =
@@ -636,20 +672,37 @@ export const QiblaAndLocation: React.FC<QiblaAndLocationProps> = ({
                   : 'Have a question for the Imam or wish to request special Duas during Friday Khutbah?'}
               </p>
 
-              {inquirySent ? (
-                <div className="p-6 rounded-xl bg-emerald-950/60 border border-emerald-700 text-center space-y-2">
+              {inquiryRefId ? (
+                <div className="p-6 rounded-xl bg-emerald-950/60 border border-emerald-700 text-center space-y-2.5">
                   <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
                   <h4 className="text-sm font-bold text-white">
-                    {isUrdu ? 'آپ کا پیغام کامیابی سے موصول ہو گیا!' : 'Message Sent Successfully!'}
+                    {isUrdu ? 'آپ کا پیغام مسجد دفتر میں محفوظ ہو گیا!' : 'Message Sent Successfully!'}
                   </h4>
+                  <p className="text-xs text-stone-300 font-mono">
+                    {isUrdu ? 'ریفرنس نمبر:' : 'Reference:'}{' '}
+                    <strong className="text-amber-300">{inquiryRefId}</strong>
+                  </p>
                   <p className="text-xs text-stone-300">
                     {isUrdu
                       ? 'مسجد انتظامیہ جلد آپ کے نمبر پر رابطہ کرے گی۔ جزاکم اللہ۔'
-                      : 'The mosque office will review your note and respond as needed.'}
+                      : 'The Mosque Administration Office has logged your message and will respond shortly.'}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setInquiryRefId(null)}
+                    className="mt-2 px-4 py-1.5 rounded-lg bg-stone-950 border border-stone-700 text-xs font-semibold text-stone-200 hover:text-white"
+                  >
+                    {isUrdu ? 'نیا پیغام بھیجیں' : 'Send Another Message'}
+                  </button>
                 </div>
               ) : (
                 <form onSubmit={handleInquirySubmit} className="space-y-3 text-xs">
+                  {submitError && (
+                    <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-700 text-rose-200 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-stone-300 font-semibold mb-1">
@@ -713,10 +766,19 @@ export const QiblaAndLocation: React.FC<QiblaAndLocationProps> = ({
 
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all"
+                    disabled={isSubmitting}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{isUrdu ? 'پیغام ارسال کریں' : 'Send Message'}</span>
+                    <span>
+                      {isSubmitting
+                        ? isUrdu
+                          ? 'بھیجا جا رہا ہے...'
+                          : 'Submitting...'
+                        : isUrdu
+                        ? 'پیغام ارسال کریں'
+                        : 'Send Message'}
+                    </span>
                   </button>
                 </form>
               )}
