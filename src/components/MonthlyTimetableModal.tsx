@@ -74,7 +74,7 @@ export const MonthlyTimetableModal: React.FC<MonthlyTimetableModalProps> = ({
       };
 
       // Determine Fajr Jamaat
-      let fajrJamaatStr = adminSettings?.fajrJamaat || '06:30 AM';
+      let fajrJamaatStr = adminSettings?.fajrJamaat || '06:35 AM';
       if (fajrJamaatStr.startsWith('+')) {
         const mins = parseInt(fajrJamaatStr.replace(/[^0-9]/g, ''), 10) || 30;
         fajrJamaatStr = formatMin(fajrM + mins);

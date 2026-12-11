@@ -137,7 +137,7 @@ const DEFAULT_DONATION_OFFICE_SETTINGS = {
 
 // Default initial settings if file does not exist
 const DEFAULT_INITIAL_SETTINGS = {
-  fajrJamaat: '06:30 AM',
+  fajrJamaat: '06:35 AM',
   dhuhrJamaat: '01:30 PM',
   asrJamaat: '04:30 PM',
   maghribJamaat: '+5 mins after Azan',
@@ -189,7 +189,8 @@ function readPublishedSettings() {
       }
       if (
         parsed &&
-        (parsed.fajrJamaat === '06:25 AM' ||
+        (parsed.fajrJamaat === '06:30 AM' ||
+          parsed.fajrJamaat === '06:25 AM' ||
           parsed.fajrJamaat === '06:20 AM' ||
           parsed.fajrJamaat === '06:15 AM' ||
           parsed.fajrJamaat === '06:10 AM' ||
@@ -201,7 +202,7 @@ function readPublishedSettings() {
           parsed.fajrJamaat === '05:50 AM' ||
           parsed.fajrJamaat === '05:00 AM')
       ) {
-        parsed.fajrJamaat = '06:30 AM';
+        parsed.fajrJamaat = '06:35 AM';
       }
       if (
         parsed &&
