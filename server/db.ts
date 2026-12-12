@@ -196,6 +196,20 @@ export function getDb(): Database.Database {
 
     CREATE INDEX IF NOT EXISTS idx_inquiries_created_at
       ON inquiries (created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ramadan_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      countdown_enabled INTEGER NOT NULL DEFAULT 1,
+      expected_date TEXT NOT NULL DEFAULT '2027-02-08',
+      ramadan_mode_enabled INTEGER NOT NULL DEFAULT 0,
+      moon_sighting_status TEXT NOT NULL DEFAULT 'not_confirmed' CHECK (moon_sighting_status IN ('not_confirmed', 'confirmed')),
+      welcome_enabled INTEGER NOT NULL DEFAULT 1,
+      dua_audio_url TEXT NOT NULL DEFAULT '/audio/ramadan-dua.mp3',
+      dua_audio_name TEXT NOT NULL DEFAULT 'Abdul Rahman Al-Sudais — Ramadan Dua',
+      custom_audio_filename TEXT NOT NULL DEFAULT '',
+      experience_id TEXT NOT NULL DEFAULT 'ramadan-1448-default',
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const existingSettings = db
@@ -210,8 +224,138 @@ export function getDb(): Database.Database {
     ).run(new Date().toISOString());
   }
 
+  const existingRamadan = db
+    .prepare('SELECT id FROM ramadan_settings WHERE id = 1')
+    .get();
+  if (!existingRamadan) {
+    db.prepare(
+      `INSERT INTO ramadan_settings (
+        id, countdown_enabled, expected_date, ramadan_mode_enabled,
+        moon_sighting_status, welcome_enabled, dua_audio_url, dua_audio_name,
+        custom_audio_filename, experience_id, updated_at
+      ) VALUES (1, 1, '2027-02-08', 0, 'not_confirmed', 1, '/audio/ramadan-dua.mp3', 'Abdul Rahman Al-Sudais — Ramadan Dua', '', 'ramadan-1448-default', ?)`
+    ).run(new Date().toISOString());
+  }
+
   dbInstance = db;
   return db;
+}
+
+export interface RamadanSettingsRow {
+  id: number;
+  countdown_enabled: number;
+  expected_date: string;
+  ramadan_mode_enabled: number;
+  moon_sighting_status: 'not_confirmed' | 'confirmed';
+  welcome_enabled: number;
+  dua_audio_url: string;
+  dua_audio_name: string;
+  custom_audio_filename: string;
+  experience_id: string;
+  updated_at: string;
+}
+
+export function getRamadanSettingsRow(): RamadanSettingsRow {
+  const db = getDb();
+  return db
+    .prepare('SELECT * FROM ramadan_settings WHERE id = 1')
+    .get() as RamadanSettingsRow;
+}
+
+export function upsertRamadanSettings(partial: {
+  countdown_enabled?: boolean;
+  expected_date?: string;
+  ramadan_mode_enabled?: boolean;
+  moon_sighting_status?: 'not_confirmed' | 'confirmed';
+  welcome_enabled?: boolean;
+  dua_audio_url?: string;
+  dua_audio_name?: string;
+  custom_audio_filename?: string;
+  experience_id?: string;
+}): RamadanSettingsRow {
+  const db = getDb();
+  const current = getRamadanSettingsRow();
+  const next = {
+    countdown_enabled:
+      partial.countdown_enabled !== undefined
+        ? partial.countdown_enabled ? 1 : 0
+        : current.countdown_enabled,
+    expected_date:
+      typeof partial.expected_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(partial.expected_date)
+        ? partial.expected_date
+        : current.expected_date,
+    ramadan_mode_enabled:
+      partial.ramadan_mode_enabled !== undefined
+        ? partial.ramadan_mode_enabled ? 1 : 0
+        : current.ramadan_mode_enabled,
+    moon_sighting_status:
+      partial.moon_sighting_status === 'confirmed' || partial.moon_sighting_status === 'not_confirmed'
+        ? partial.moon_sighting_status
+        : current.moon_sighting_status,
+    welcome_enabled:
+      partial.welcome_enabled !== undefined
+        ? partial.welcome_enabled ? 1 : 0
+        : current.welcome_enabled,
+    dua_audio_url:
+      typeof partial.dua_audio_url === 'string' && partial.dua_audio_url.trim()
+        ? partial.dua_audio_url.trim()
+        : current.dua_audio_url,
+    dua_audio_name:
+      typeof partial.dua_audio_name === 'string' && partial.dua_audio_name.trim()
+        ? partial.dua_audio_name.trim().slice(0, 140)
+        : current.dua_audio_name,
+    custom_audio_filename:
+      partial.custom_audio_filename !== undefined
+        ? partial.custom_audio_filename
+        : current.custom_audio_filename,
+    experience_id:
+      typeof partial.experience_id === 'string' && partial.experience_id.trim()
+        ? partial.experience_id.trim().slice(0, 80)
+        : current.experience_id,
+    updated_at: new Date().toISOString(),
+  };
+
+  db.prepare(
+    `UPDATE ramadan_settings
+     SET countdown_enabled = ?,
+         expected_date = ?,
+         ramadan_mode_enabled = ?,
+         moon_sighting_status = ?,
+         welcome_enabled = ?,
+         dua_audio_url = ?,
+         dua_audio_name = ?,
+         custom_audio_filename = ?,
+         experience_id = ?,
+         updated_at = ?
+     WHERE id = 1`
+  ).run(
+    next.countdown_enabled,
+    next.expected_date,
+    next.ramadan_mode_enabled,
+    next.moon_sighting_status,
+    next.welcome_enabled,
+    next.dua_audio_url,
+    next.dua_audio_name,
+    next.custom_audio_filename,
+    next.experience_id,
+    next.updated_at
+  );
+
+  return getRamadanSettingsRow();
+}
+
+export function resetRamadanSettingsRow(): RamadanSettingsRow {
+  return upsertRamadanSettings({
+    countdown_enabled: true,
+    expected_date: '2027-02-08',
+    ramadan_mode_enabled: false,
+    moon_sighting_status: 'not_confirmed',
+    welcome_enabled: true,
+    dua_audio_url: '/audio/ramadan-dua.mp3',
+    dua_audio_name: 'Abdul Rahman Al-Sudais — Ramadan Dua',
+    custom_audio_filename: '',
+    experience_id: `ramadan-1448-reset-${Date.now()}`,
+  });
 }
 
 export interface AnalyticsSettingsRow {

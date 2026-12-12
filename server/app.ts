@@ -4,7 +4,14 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import * as Astronomy from 'astronomy-engine';
-import { getDb, getWritableDataDir, pruneOldAnalytics } from './db';
+import {
+  getDb,
+  getWritableDataDir,
+  pruneOldAnalytics,
+  getRamadanSettingsRow,
+  upsertRamadanSettings,
+  resetRamadanSettingsRow,
+} from './db';
 import { registerAdminAuthRoutes, requireAdminAuth } from './auth';
 import { registerAnalyticsRoutes } from './analyticsRoutes';
 import {
@@ -158,6 +165,14 @@ const DEFAULT_INITIAL_SETTINGS = {
   ramadanIftarTime: '06:45 PM',
   ramadanRozaNo: 1,
   ramadanSirenSound: true,
+  ramadanCountdownEnabled: true,
+  ramadanExpectedDate: '2027-02-08',
+  ramadanModeEnabled: false,
+  ramadanMoonSightingStatus: 'not_confirmed' as 'not_confirmed' | 'confirmed',
+  ramadanWelcomeEnabled: true,
+  ramadanDuaAudioUrl: '/audio/ramadan-dua.mp3',
+  ramadanDuaAudioName: 'Abdul Rahman Al-Sudais — Ramadan Dua',
+  ramadanExperienceId: 'ramadan-1448-default',
   whatsappNumber: '03233469424',
   showAlertBanner: false,
   alertBannerEn: '',
@@ -284,6 +299,27 @@ function readPublishedSettings() {
         }));
       }
 
+      // Sync authoritative Ramadan state from SQLite when initialized
+      try {
+        const ramadanRow = getRamadanSettingsRow();
+        if (ramadanRow) {
+          parsed.ramadanCountdownEnabled = parsed.ramadanCountdownEnabled !== undefined ? Boolean(parsed.ramadanCountdownEnabled) : Boolean(ramadanRow.countdown_enabled);
+          parsed.ramadanExpectedDate =
+            typeof parsed.ramadanExpectedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.ramadanExpectedDate)
+              ? parsed.ramadanExpectedDate
+              : ramadanRow.expected_date;
+          parsed.ramadanModeEnabled = parsed.ramadanModeEnabled !== undefined ? Boolean(parsed.ramadanModeEnabled) : Boolean(ramadanRow.ramadan_mode_enabled);
+          parsed.ramadanMoonSightingStatus =
+            parsed.ramadanMoonSightingStatus === 'confirmed' || parsed.ramadanMoonSightingStatus === 'not_confirmed'
+              ? parsed.ramadanMoonSightingStatus
+              : ramadanRow.moon_sighting_status;
+          parsed.ramadanWelcomeEnabled = parsed.ramadanWelcomeEnabled !== undefined ? Boolean(parsed.ramadanWelcomeEnabled) : Boolean(ramadanRow.welcome_enabled);
+          parsed.ramadanDuaAudioUrl = parsed.ramadanDuaAudioUrl || ramadanRow.dua_audio_url || '/audio/ramadan-dua.mp3';
+          parsed.ramadanDuaAudioName = parsed.ramadanDuaAudioName || ramadanRow.dua_audio_name || 'Abdul Rahman Al-Sudais — Ramadan Dua';
+          parsed.ramadanExperienceId = parsed.ramadanExperienceId || ramadanRow.experience_id || 'ramadan-1448-default';
+        }
+      } catch {}
+
       return parsed;
     }
   } catch (err) {
@@ -353,9 +389,57 @@ export function createApiApp(): Express {
     const updatedSettings = {
       ...current,
       ...settings,
+      ramadanCountdownEnabled:
+        settings.ramadanCountdownEnabled !== undefined
+          ? Boolean(settings.ramadanCountdownEnabled)
+          : current.ramadanCountdownEnabled ?? true,
+      ramadanExpectedDate:
+        typeof settings.ramadanExpectedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(settings.ramadanExpectedDate)
+          ? settings.ramadanExpectedDate
+          : current.ramadanExpectedDate || '2027-02-08',
+      ramadanModeEnabled:
+        settings.ramadanModeEnabled !== undefined
+          ? Boolean(settings.ramadanModeEnabled)
+          : Boolean(current.ramadanModeEnabled),
+      ramadanMoonSightingStatus:
+        settings.ramadanMoonSightingStatus === 'confirmed' || settings.ramadanMoonSightingStatus === 'not_confirmed'
+          ? settings.ramadanMoonSightingStatus
+          : current.ramadanMoonSightingStatus || 'not_confirmed',
+      ramadanWelcomeEnabled:
+        settings.ramadanWelcomeEnabled !== undefined
+          ? Boolean(settings.ramadanWelcomeEnabled)
+          : current.ramadanWelcomeEnabled ?? true,
+      ramadanDuaAudioUrl:
+        typeof settings.ramadanDuaAudioUrl === 'string' && settings.ramadanDuaAudioUrl.trim()
+          ? settings.ramadanDuaAudioUrl.trim()
+          : current.ramadanDuaAudioUrl || '/audio/ramadan-dua.mp3',
+      ramadanDuaAudioName:
+        typeof settings.ramadanDuaAudioName === 'string' && settings.ramadanDuaAudioName.trim()
+          ? settings.ramadanDuaAudioName.trim().slice(0, 140)
+          : current.ramadanDuaAudioName || 'Abdul Rahman Al-Sudais — Ramadan Dua',
+      ramadanExperienceId:
+        typeof settings.ramadanExperienceId === 'string' && settings.ramadanExperienceId.trim()
+          ? settings.ramadanExperienceId.trim().slice(0, 80)
+          : current.ramadanExperienceId || 'ramadan-1448-default',
       lastSavedTimestamp: new Date().toISOString(),
       lastPublishedBy: 'Masjid Administration Portal',
     };
+
+    // Sync Ramadan state into SQLite as well
+    try {
+      upsertRamadanSettings({
+        countdown_enabled: updatedSettings.ramadanCountdownEnabled,
+        expected_date: updatedSettings.ramadanExpectedDate,
+        ramadan_mode_enabled: updatedSettings.ramadanModeEnabled,
+        moon_sighting_status: updatedSettings.ramadanMoonSightingStatus,
+        welcome_enabled: updatedSettings.ramadanWelcomeEnabled,
+        dua_audio_url: updatedSettings.ramadanDuaAudioUrl,
+        dua_audio_name: updatedSettings.ramadanDuaAudioName,
+        experience_id: updatedSettings.ramadanExperienceId,
+      });
+    } catch (dbErr) {
+      console.warn('[Server] Could not sync ramadan_settings to SQLite:', dbErr);
+    }
 
     const saved = writePublishedSettings(updatedSettings);
     if (!saved) {
@@ -366,7 +450,7 @@ export function createApiApp(): Express {
     }
 
     console.log(
-      `[Server] Admin settings published permanently at ${updatedSettings.lastSavedTimestamp}: Fajr=${updatedSettings.fajrJamaat}, Dhuhr=${updatedSettings.dhuhrJamaat}, Jumma=${updatedSettings.jummaJamaat}`
+      `[Server] Admin settings published permanently at ${updatedSettings.lastSavedTimestamp}: Fajr=${updatedSettings.fajrJamaat}, Dhuhr=${updatedSettings.dhuhrJamaat}, Jumma=${updatedSettings.jummaJamaat}, RamadanMode=${updatedSettings.ramadanModeEnabled}`
     );
 
     return res.json({
@@ -379,6 +463,9 @@ export function createApiApp(): Express {
 
   // API 4: Reset settings to mosque standard defaults (Authenticated)
   app.post('/api/admin-settings/reset', requireAdminAuth, (_req, res) => {
+    try {
+      resetRamadanSettingsRow();
+    } catch {}
     const resetSettings = {
       ...DEFAULT_INITIAL_SETTINGS,
       lastSavedTimestamp: new Date().toISOString(),
@@ -390,6 +477,199 @@ export function createApiApp(): Express {
       settings: resetSettings,
       message: 'Settings reset to mosque defaults.',
     });
+  });
+
+  // API 4.1: Serve Ramadan Dua audio (supports Range byte streaming for smooth seek & Safari playback)
+  app.get('/api/ramadan-audio', (req, res) => {
+    try {
+      const defaultAudioPath = path.resolve(process.cwd(), 'public', 'audio', 'ramadan-dua.mp3');
+      let targetPath = defaultAudioPath;
+      let contentType = 'audio/mpeg';
+
+      try {
+        const ramadanRow = getRamadanSettingsRow();
+        if (ramadanRow?.custom_audio_filename) {
+          const dataDir = path.resolve(getWritableDataDir());
+          const candidate = path.resolve(dataDir, path.basename(ramadanRow.custom_audio_filename));
+          if (candidate.startsWith(dataDir + path.sep) && fs.existsSync(candidate)) {
+            targetPath = candidate;
+            const ext = path.extname(candidate).toLowerCase();
+            if (ext === '.m4a' || ext === '.mp4') contentType = 'audio/mp4';
+            else if (ext === '.wav') contentType = 'audio/wav';
+            else if (ext === '.ogg') contentType = 'audio/ogg';
+            else if (ext === '.aac') contentType = 'audio/aac';
+            else if (ext === '.webm') contentType = 'audio/webm';
+          }
+        }
+      } catch {}
+
+      if (!fs.existsSync(targetPath)) {
+        return res.status(404).json({ success: false, error: 'Ramadan Dua audio file not found.' });
+      }
+
+      const stat = fs.statSync(targetPath);
+      const fileSize = stat.size;
+      const range = req.headers.range;
+
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+
+      if (range) {
+        const parts = range.replace(/bytes=/, '').split('-');
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+        if (isNaN(start) || isNaN(end) || start >= fileSize || end >= fileSize || start > end) {
+          res.status(416).setHeader('Content-Range', `bytes */${fileSize}`).end();
+          return;
+        }
+        const chunkSize = end - start + 1;
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
+        res.setHeader('Content-Length', chunkSize);
+        fs.createReadStream(targetPath, { start, end }).pipe(res);
+      } else {
+        res.status(200);
+        res.setHeader('Content-Length', fileSize);
+        fs.createReadStream(targetPath).pipe(res);
+      }
+    } catch (err: any) {
+      console.error('[Server] Error serving Ramadan Dua audio:', err);
+      res.status(500).json({ success: false, error: 'Failed to stream audio.' });
+    }
+  });
+
+  // API 4.2: Upload / Replace Ramadan Dua audio file (Authenticated)
+  app.post('/api/admin/ramadan-audio', requireAdminAuth, (req, res) => {
+    try {
+      const filenameRaw = String(req.body?.filename || '').trim();
+      const mimeTypeRaw = String(req.body?.mimeType || '').trim().toLowerCase();
+      const dataBase64Raw = String(req.body?.dataBase64 || '').trim();
+
+      if (!filenameRaw || !dataBase64Raw) {
+        return res.status(400).json({ success: false, error: 'Missing audio file data.' });
+      }
+
+      const base64Clean = dataBase64Raw.includes(',') ? dataBase64Raw.split(',')[1] : dataBase64Raw;
+      const audioBuffer = Buffer.from(base64Clean, 'base64');
+      const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
+      if (!audioBuffer.length || audioBuffer.length > MAX_AUDIO_BYTES) {
+        return res.status(400).json({
+          success: false,
+          error: 'Audio file must be between 1 KB and 12 MB.',
+        });
+      }
+
+      const extMap: Record<string, string> = {
+        '.mp3': 'audio/mpeg',
+        '.m4a': 'audio/mp4',
+        '.mp4': 'audio/mp4',
+        '.wav': 'audio/wav',
+        '.ogg': 'audio/ogg',
+        '.aac': 'audio/aac',
+        '.webm': 'audio/webm',
+      };
+      const ext = path.extname(path.basename(filenameRaw)).toLowerCase();
+      if (!extMap[ext]) {
+        return res.status(400).json({
+          success: false,
+          error: 'Unsupported audio format. Please upload MP3, M4A, WAV, OGG, AAC, or WEBM.',
+        });
+      }
+      if (mimeTypeRaw && !mimeTypeRaw.startsWith('audio/') && mimeTypeRaw !== 'application/octet-stream') {
+        return res.status(400).json({ success: false, error: 'Invalid audio MIME type.' });
+      }
+
+      const dataDir = path.resolve(getWritableDataDir());
+      // Remove any previous custom audio files cleanly
+      for (const oldExt of Object.keys(extMap)) {
+        const oldPath = path.resolve(dataDir, `custom-ramadan-dua${oldExt}`);
+        if (oldPath.startsWith(dataDir + path.sep) && fs.existsSync(oldPath)) {
+          try {
+            fs.unlinkSync(oldPath);
+          } catch {}
+        }
+      }
+
+      const safeFilename = `custom-ramadan-dua${ext}`;
+      const destPath = path.resolve(dataDir, safeFilename);
+      if (!destPath.startsWith(dataDir + path.sep)) {
+        return res.status(400).json({ success: false, error: 'Invalid destination path.' });
+      }
+      fs.writeFileSync(destPath, audioBuffer);
+
+      const safeDisplayName = path.basename(filenameRaw).replace(/[^\w\s.\-()]/g, '').slice(0, 120) || 'Custom Ramadan Dua';
+      const audioUrl = `/api/ramadan-audio?v=${Date.now()}`;
+
+      upsertRamadanSettings({
+        dua_audio_url: audioUrl,
+        dua_audio_name: safeDisplayName,
+        custom_audio_filename: safeFilename,
+      });
+
+      const current = readPublishedSettings();
+      const updatedSettings = {
+        ...current,
+        ramadanDuaAudioUrl: audioUrl,
+        ramadanDuaAudioName: safeDisplayName,
+        lastSavedTimestamp: new Date().toISOString(),
+        lastPublishedBy: 'Masjid Administration Portal',
+      };
+      writePublishedSettings(updatedSettings);
+
+      return res.json({
+        success: true,
+        audioUrl,
+        audioName: safeDisplayName,
+        settings: updatedSettings,
+        message: 'Ramadan Dua audio uploaded and activated permanently.',
+      });
+    } catch (err: any) {
+      console.error('[Server] Ramadan audio upload error:', err);
+      return res.status(500).json({ success: false, error: 'Failed to save uploaded audio.' });
+    }
+  });
+
+  // API 4.3: Reset Ramadan Experience & restore original Al-Sudais Dua MP3 (Authenticated)
+  app.post('/api/admin/ramadan/reset', requireAdminAuth, (_req, res) => {
+    try {
+      const dataDir = path.resolve(getWritableDataDir());
+      for (const oldExt of ['.mp3', '.m4a', '.mp4', '.wav', '.ogg', '.aac', '.webm']) {
+        const oldPath = path.resolve(dataDir, `custom-ramadan-dua${oldExt}`);
+        if (oldPath.startsWith(dataDir + path.sep) && fs.existsSync(oldPath)) {
+          try {
+            fs.unlinkSync(oldPath);
+          } catch {}
+        }
+      }
+
+      const row = resetRamadanSettingsRow();
+      const current = readPublishedSettings();
+      const updatedSettings = {
+        ...current,
+        ramadanDemoMode: false,
+        ramadanCountdownEnabled: true,
+        ramadanExpectedDate: '2027-02-08',
+        ramadanModeEnabled: false,
+        ramadanMoonSightingStatus: 'not_confirmed' as const,
+        ramadanWelcomeEnabled: true,
+        ramadanDuaAudioUrl: '/audio/ramadan-dua.mp3',
+        ramadanDuaAudioName: 'Abdul Rahman Al-Sudais — Ramadan Dua',
+        ramadanExperienceId: row.experience_id,
+        lastSavedTimestamp: new Date().toISOString(),
+        lastPublishedBy: 'Masjid Administration Portal',
+      };
+      writePublishedSettings(updatedSettings);
+
+      return res.json({
+        success: true,
+        settings: updatedSettings,
+        message: 'Ramadan Countdown & Welcome Experience reset cleanly to defaults.',
+      });
+    } catch (err: any) {
+      console.error('[Server] Ramadan reset error:', err);
+      return res.status(500).json({ success: false, error: 'Failed to reset Ramadan experience.' });
+    }
   });
 
   // API 5: Official Mosque YouTube Channel Videos (Channel ID: UCwVpogbMkz9FqhtdGNS5Gvg)

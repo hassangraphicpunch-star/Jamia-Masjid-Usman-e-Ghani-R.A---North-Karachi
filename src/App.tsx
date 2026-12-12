@@ -16,6 +16,8 @@ import {
 import { azanAudioEngine } from './services/azanAudioService';
 import { Navbar } from './components/Navbar';
 import { HeroPrayerTimes } from './components/HeroPrayerTimes';
+import { RamadanCountdownSection } from './components/RamadanCountdownSection';
+import { RamadanWelcomeModal } from './components/RamadanWelcomeModal';
 import { MosqueVideoSection } from './components/MosqueVideoSection';
 import { AnnouncementsSection } from './components/AnnouncementsSection';
 import { ServicesFacilities } from './components/ServicesFacilities';
@@ -106,6 +108,12 @@ export default function App() {
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
   const [restoredAuthToken, setRestoredAuthToken] = useState<string | null>(null);
   const [hasUnsavedAdminChanges, setHasUnsavedAdminChanges] = useState<boolean>(false);
+  const [ramadanWelcomeOpen, setRamadanWelcomeOpen] = useState<boolean>(false);
+  const [ramadanWelcomePreview, setRamadanWelcomePreview] = useState<{
+    isPreview: boolean;
+    audioUrl?: string;
+    audioTitle?: string;
+  }>({ isPreview: false });
 
   const pwa = usePWA();
 
@@ -249,6 +257,33 @@ export default function App() {
       clearInterval(syncInterval);
     };
   }, []);
+
+  // Trigger Ramadan Welcome Experience automatically once per activation when Moon Sighting is officially confirmed
+  useEffect(() => {
+    const isConfirmedActive =
+      Boolean(adminSettings.ramadanModeEnabled) &&
+      adminSettings.ramadanMoonSightingStatus === 'confirmed' &&
+      adminSettings.ramadanWelcomeEnabled !== false;
+
+    if (!isConfirmedActive) return;
+
+    const experienceId = adminSettings.ramadanExperienceId || 'ramadan-1448-default';
+    try {
+      const dismissedId = localStorage.getItem('masjid_ramadan_welcome_dismissed_id');
+      if (dismissedId !== experienceId) {
+        setRamadanWelcomePreview({ isPreview: false });
+        setRamadanWelcomeOpen(true);
+      }
+    } catch {
+      setRamadanWelcomePreview({ isPreview: false });
+      setRamadanWelcomeOpen(true);
+    }
+  }, [
+    adminSettings.ramadanModeEnabled,
+    adminSettings.ramadanMoonSightingStatus,
+    adminSettings.ramadanWelcomeEnabled,
+    adminSettings.ramadanExperienceId,
+  ]);
 
   // Live timer tick every second for precision countdown & simulated countdown
   useEffect(() => {
@@ -444,6 +479,17 @@ export default function App() {
           onOpenMoonModal={() => handleOpenWeatherModal('moon_phase')}
         />
 
+        {/* 1.5 Ramadan Countdown / Official Ramadan Mubarak Banner */}
+        <RamadanCountdownSection
+          language={language}
+          adminSettings={adminSettings}
+          onOpenRamadanModal={() => setRamadanModalOpen(true)}
+          onOpenWelcomeExperience={() => {
+            setRamadanWelcomePreview({ isPreview: false });
+            setRamadanWelcomeOpen(true);
+          }}
+        />
+
         {/* 2. Announcements & Notice Board (Requested feature) */}
         <AnnouncementsSection
           language={language}
@@ -520,6 +566,10 @@ export default function App() {
             }}
             onAuthSessionChange={setIsAdminAuthenticated}
             onUnsavedChangesChange={setHasUnsavedAdminChanges}
+            onPreviewRamadanWelcome={(audioUrl, audioTitle) => {
+              setRamadanWelcomePreview({ isPreview: true, audioUrl, audioTitle });
+              setRamadanWelcomeOpen(true);
+            }}
             isAppInstalled={pwa.isInstalled}
             canTriggerInstall={pwa.isInstallable}
             onTriggerInstall={() => {
@@ -621,6 +671,35 @@ export default function App() {
         hasNativePrompt={pwa.hasNativePrompt}
         onInstall={pwa.triggerInstallPrompt}
         onDismiss={pwa.dismissInstallBanner}
+      />
+
+      {/* Full-Screen Ramadan Mubarak Moon Sighting Welcome Experience & Custom Dua Audio Player */}
+      <RamadanWelcomeModal
+        isOpen={ramadanWelcomeOpen}
+        language={language}
+        isPreview={ramadanWelcomePreview.isPreview}
+        audioUrl={
+          ramadanWelcomePreview.isPreview
+            ? ramadanWelcomePreview.audioUrl || adminSettings.ramadanDuaAudioUrl || '/audio/ramadan-dua.mp3'
+            : adminSettings.ramadanDuaAudioUrl || '/audio/ramadan-dua.mp3'
+        }
+        audioTitle={
+          ramadanWelcomePreview.isPreview
+            ? ramadanWelcomePreview.audioTitle || adminSettings.ramadanDuaAudioName || 'Abdul Rahman Al-Sudais — Ramadan Dua'
+            : adminSettings.ramadanDuaAudioName || 'Abdul Rahman Al-Sudais — Ramadan Dua'
+        }
+        onDismiss={() => {
+          setRamadanWelcomeOpen(false);
+          if (!ramadanWelcomePreview.isPreview) {
+            try {
+              localStorage.setItem(
+                'masjid_ramadan_welcome_dismissed_id',
+                adminSettings.ramadanExperienceId || 'ramadan-1448-default'
+              );
+            } catch {}
+          }
+        }}
+        onOpenRamadanCalendar={() => setRamadanModalOpen(true)}
       />
 
       {/* Privacy-Friendly Analytics Consent Banner */}

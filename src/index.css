@@ -1294,3 +1294,98 @@ p, h1, h2, h3, h4, h5, h6 {
     margin: 8mm;
   }
 }
+
+/* ==========================================================================
+   PEACEFUL RAMADAN COUNTDOWN & WELCOME EXPERIENCE ANIMATIONS
+   Slow, subtle, spiritual ambient motion respecting prefers-reduced-motion
+   ========================================================================== */
+@keyframes ramadanMoonFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg);
+    filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.32));
+  }
+  50% {
+    transform: translateY(-8px) rotate(2deg);
+    filter: drop-shadow(0 0 28px rgba(251, 191, 36, 0.5));
+  }
+}
+
+@keyframes ramadanStarTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes ramadanLanternSway {
+  0%, 100% {
+    transform: rotate(-2.4deg);
+  }
+  50% {
+    transform: rotate(2.4deg);
+  }
+}
+
+@keyframes ramadanParticleFloat {
+  0% {
+    transform: translateY(10px) translateX(0px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.55;
+  }
+  75% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(-28px) translateX(6px);
+    opacity: 0;
+  }
+}
+
+@keyframes ramadanSoftFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ramadan-moon-float {
+  animation: ramadanMoonFloat 9s ease-in-out infinite;
+}
+
+.ramadan-star-twinkle {
+  animation: ramadanStarTwinkle 5.5s ease-in-out infinite;
+}
+
+.ramadan-lantern-sway {
+  transform-origin: top center;
+  animation: ramadanLanternSway 8s ease-in-out infinite;
+}
+
+.ramadan-particle-float {
+  animation: ramadanParticleFloat 12s ease-in-out infinite;
+}
+
+.ramadan-fade-up {
+  animation: ramadanSoftFadeUp 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ramadan-moon-float,
+  .ramadan-star-twinkle,
+  .ramadan-lantern-sway,
+  .ramadan-particle-float,
+  .ramadan-fade-up {
+    animation: none !important;
+    transform: none !important;
+  }
+}

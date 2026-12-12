@@ -158,6 +158,15 @@ export interface AdminPrayerSettings {
   ramadanIftarTime?: string;     // Iftar time / Maghrib (e.g. '06:45 PM')
   ramadanRozaNo?: number;        // Roza / Fast number (e.g. 1)
   ramadanSirenSound?: boolean;   // Sehri/Iftar sound siren alert enabled
+  // Ramadan Countdown & Moon Sighting Welcome Experience Settings
+  ramadanCountdownEnabled?: boolean;
+  ramadanExpectedDate?: string; // ISO date YYYY-MM-DD (Provisional, e.g. '2027-02-08')
+  ramadanModeEnabled?: boolean;
+  ramadanMoonSightingStatus?: 'not_confirmed' | 'confirmed';
+  ramadanWelcomeEnabled?: boolean;
+  ramadanDuaAudioUrl?: string;
+  ramadanDuaAudioName?: string;
+  ramadanExperienceId?: string;
   // WhatsApp & Contact settings
   whatsappNumber?: string;       // e.g. '03233469424'
   lastSavedTimestamp?: string;   // ISO timestamp of last permanent live portal save

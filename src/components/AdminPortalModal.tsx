@@ -78,6 +78,8 @@ import {
   resetAdminSettings,
   fetchPublishedAdminSettings,
   publishAdminSettingsPermanently,
+  uploadRamadanDuaAudio,
+  resetRamadanExperienceOnServer,
 } from '../services/prayerService';
 import {
   ANNOUNCEMENTS,
@@ -97,6 +99,7 @@ interface AdminPortalModalProps {
   onAuthTokenChange?: (token: string | null) => void;
   onAuthSessionChange?: (isAuthenticated: boolean) => void;
   onUnsavedChangesChange?: (dirty: boolean) => void;
+  onPreviewRamadanWelcome?: (audioUrl?: string, audioTitle?: string) => void;
   isAppInstalled?: boolean;
   canTriggerInstall?: boolean;
   onTriggerInstall?: () => void;
@@ -111,6 +114,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   onAuthTokenChange,
   onAuthSessionChange,
   onUnsavedChangesChange,
+  onPreviewRamadanWelcome,
   isAppInstalled = false,
   canTriggerInstall = false,
   onTriggerInstall = () => {},
@@ -129,6 +133,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const [savedToast, setSavedToast] = useState(false);
   const [activeTab, setActiveTab] = useState<
     | 'timings'
+    | 'ramadan'
     | 'analytics'
     | 'emergency'
     | 'pwa'
@@ -150,6 +155,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const [confirmDeleteAnnId, setConfirmDeleteAnnId] = useState<string | null>(null);
   const [confirmDeleteEventId, setConfirmDeleteEventId] = useState<string | null>(null);
   const [confirmDeleteInquiryId, setConfirmDeleteInquiryId] = useState<string | null>(null);
+  const [ramadanAudioUploading, setRamadanAudioUploading] = useState(false);
+  const [ramadanAudioMsg, setRamadanAudioMsg] = useState<string | null>(null);
+  const [confirmResetRamadan, setConfirmResetRamadan] = useState(false);
+  const [ramadanResetBusy, setRamadanResetBusy] = useState(false);
 
   // Upcoming Events editing sub-state
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -1080,6 +1089,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
             <aside className="lg:w-60 shrink-0 bg-[#070D17] border-b lg:border-b-0 lg:border-r border-slate-800 p-2 sm:p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto scrollbar-none">
               {[
                 { id: 'timings', icon: Clock, ur: 'اوقاتِ نماز و جمعہ', en: 'Namaz & Jumma' },
+                { id: 'ramadan', icon: Moon, ur: 'رمضان مینجمنٹ', en: 'Ramadan Management' },
                 { id: 'analytics', icon: BarChart3, ur: 'وزیٹر اینالیٹکس', en: 'Visitor Analytics' },
                 { id: 'emergency', icon: Megaphone, ur: 'ہنگامی اعلانات و پش', en: 'Emergency Alerts' },
                 { id: 'pwa', icon: Smartphone, ur: 'PWA موبائل ایپ', en: 'PWA Management' },
@@ -1162,6 +1172,364 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                   canTriggerInstall={canTriggerInstall}
                   onTriggerInstall={onTriggerInstall}
                 />
+              )}
+
+              {/* TAB: RAMADAN MANAGEMENT (Countdown, Moon Sighting, Welcome Screen & Dua Audio) */}
+              {activeTab === 'ramadan' && (
+                <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1">
+                  <div className="p-4 rounded-xl bg-gradient-to-r from-[#0d192b] via-[#0d1f18] to-[#0b1220] border border-amber-500/40 space-y-1.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <h4 className="text-sm sm:text-base font-extrabold text-amber-300 tracking-wide flex items-center gap-2 uppercase">
+                        <Moon className="w-4 h-4 text-amber-400" />
+                        <span>RAMADAN MANAGEMENT</span>
+                      </h4>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          settings.ramadanModeEnabled || settings.ramadanMoonSightingStatus === 'confirmed'
+                            ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
+                            : 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                        }`}
+                      >
+                        {settings.ramadanModeEnabled || settings.ramadanMoonSightingStatus === 'confirmed'
+                          ? isUrdu
+                            ? 'رمضان المبارک فعال ہے'
+                            : 'Ramadan Active'
+                          : isUrdu
+                          ? 'قبل از رمضان کاؤنٹ ڈاؤن'
+                          : 'Pre-Ramadan Countdown'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-300">
+                      {isUrdu
+                        ? 'رمضان کاؤنٹ ڈاؤن، متوقع تاریخ، رویتِ ہلال کی باضابطہ تصدیق، استقبالیہ اسکرین اور دعائے رمضان کی آڈیو کنٹرول کریں۔ تبدیلیاں محفوظ کرنے کے لیے نیچے Publish بٹن دبائیں۔'
+                        : 'Configure Ramadan Countdown, expected provisional date, official moon sighting activation, Welcome Screen, and Dua audio. Remember to click Publish Live Permanently to apply changes for all visitors.'}
+                    </p>
+                  </div>
+
+                  {/* 1. Ramadan Countdown — Enable / Disable & 2. Expected Ramadan Date */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 flex items-center justify-between gap-3">
+                      <div>
+                        <h5 className="text-xs sm:text-sm font-bold text-white">
+                          1. {isUrdu ? 'رمضان کاؤنٹ ڈاؤن' : 'Ramadan Countdown'}
+                        </h5>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          {isUrdu
+                            ? 'ہوم پیج پر رمضان کا لائیو کاؤنٹ ڈاؤن دکھائیں یا چھپائیں'
+                            : 'Enable or disable the live pre-Ramadan countdown section'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            ramadanCountdownEnabled: prev.ramadanCountdownEnabled === false ? true : false,
+                          }))
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shrink-0 ${
+                          settings.ramadanCountdownEnabled !== false
+                            ? 'bg-emerald-600 text-stone-950 border-emerald-400'
+                            : 'bg-stone-800 text-stone-300 border-stone-700'
+                        }`}
+                      >
+                        {settings.ramadanCountdownEnabled !== false
+                          ? isUrdu
+                            ? 'فعال (Enabled)'
+                            : 'Enabled'
+                          : isUrdu
+                          ? 'غیر فعال (Disabled)'
+                          : 'Disabled'}
+                      </button>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 space-y-2">
+                      <label htmlFor="admin-ramadan-expected-date" className="block text-xs sm:text-sm font-bold text-white">
+                        2. {isUrdu ? 'متوقع آغازِ رمضان تاریخ' : 'Expected Ramadan Date (Editable)'}
+                      </label>
+                      <input
+                        id="admin-ramadan-expected-date"
+                        type="date"
+                        value={settings.ramadanExpectedDate || '2027-02-08'}
+                        onChange={(e) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            ramadanExpectedDate: e.target.value || '2027-02-08',
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-stone-900 border border-amber-500/40 rounded-lg text-white text-xs font-mono focus:outline-none focus:border-amber-400"
+                      />
+                      <p className="text-[10px] text-amber-300/80">
+                        {isUrdu
+                          ? 'ابتدائی متوقع تاریخ: 8 فروری 2027 (چاند نظر آنے سے مشروط)'
+                          : 'Default: 2027-02-08 (Always displayed as provisional, subject to moon sighting)'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 3. Ramadan Mode — Enable / Disable & 4. Moon Sighting Status */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 flex items-center justify-between gap-3">
+                      <div>
+                        <h5 className="text-xs sm:text-sm font-bold text-white">
+                          3. {isUrdu ? 'رمضان موڈ' : 'Ramadan Mode'}
+                        </h5>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          {isUrdu
+                            ? 'فعال کرنے پر کاؤنٹ ڈاؤن رک جاتا ہے اور سحری/افطار شیڈول ظاہر ہوتا ہے'
+                            : 'Enable or disable official Ramadan mode (stops countdown when active)'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => {
+                            const nextMode = !prev.ramadanModeEnabled;
+                            return {
+                              ...prev,
+                              ramadanModeEnabled: nextMode,
+                              ramadanExperienceId: nextMode
+                                ? `ramadan-1448-${Date.now()}`
+                                : prev.ramadanExperienceId,
+                            };
+                          })
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shrink-0 ${
+                          settings.ramadanModeEnabled
+                            ? 'bg-amber-500 text-stone-950 border-amber-300'
+                            : 'bg-stone-800 text-stone-300 border-stone-700'
+                        }`}
+                      >
+                        {settings.ramadanModeEnabled
+                          ? isUrdu
+                            ? 'فعال (Enabled)'
+                            : 'Enabled'
+                          : isUrdu
+                          ? 'غیر فعال (Disabled)'
+                          : 'Disabled'}
+                      </button>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 space-y-2.5">
+                      <div>
+                        <h5 className="text-xs sm:text-sm font-bold text-white">
+                          4. {isUrdu ? 'رویتِ ہلال کی کیفیت (چاند کی تصدیق)' : 'Moon Sighting Status'}
+                        </h5>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          {isUrdu
+                            ? 'چاند نظر آنے کی باضابطہ تصدیق پر رمضان استقبالیہ شروع ہو گا'
+                            : 'Set to Officially Confirmed when crescent moon is announced'}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSettings((prev) => ({
+                              ...prev,
+                              ramadanMoonSightingStatus: 'not_confirmed',
+                            }))
+                          }
+                          className={`py-2 px-2.5 rounded-lg text-xs font-bold border transition-colors ${
+                            (settings.ramadanMoonSightingStatus || 'not_confirmed') === 'not_confirmed'
+                              ? 'bg-stone-800 text-amber-200 border-amber-400/60'
+                              : 'bg-stone-900 text-stone-400 border-stone-800 hover:text-stone-200'
+                          }`}
+                        >
+                          {isUrdu ? 'تصدیق نہیں ہوئی' : 'Not Confirmed'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSettings((prev) => ({
+                              ...prev,
+                              ramadanMoonSightingStatus: 'confirmed',
+                              ramadanModeEnabled: true,
+                              ramadanExperienceId: `ramadan-1448-confirmed-${Date.now()}`,
+                            }))
+                          }
+                          className={`py-2 px-2.5 rounded-lg text-xs font-bold border transition-colors ${
+                            settings.ramadanMoonSightingStatus === 'confirmed'
+                              ? 'bg-emerald-600 text-stone-950 border-emerald-400'
+                              : 'bg-stone-900 text-stone-400 border-stone-800 hover:text-emerald-300'
+                          }`}
+                        >
+                          {isUrdu ? 'باضابطہ تصدیق شدہ' : 'Officially Confirmed'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 5. Ramadan Welcome Screen & 6. Ramadan Dua Audio */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 flex items-center justify-between gap-3">
+                      <div>
+                        <h5 className="text-xs sm:text-sm font-bold text-white">
+                          5. {isUrdu ? 'رمضان استقبالیہ اسکرین' : 'Ramadan Welcome Screen'}
+                        </h5>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          {isUrdu
+                            ? 'رمضان کی تصدیق پر فل اسکرین استقبالیہ پیغام دکھائیں'
+                            : 'Show full-screen Welcome overlay once Ramadan is officially confirmed'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            ramadanWelcomeEnabled: prev.ramadanWelcomeEnabled === false ? true : false,
+                          }))
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shrink-0 ${
+                          settings.ramadanWelcomeEnabled !== false
+                            ? 'bg-emerald-600 text-stone-950 border-emerald-400'
+                            : 'bg-stone-800 text-stone-300 border-stone-700'
+                        }`}
+                      >
+                        {settings.ramadanWelcomeEnabled !== false
+                          ? isUrdu
+                            ? 'فعال (Enabled)'
+                            : 'Enabled'
+                          : isUrdu
+                          ? 'غیر فعال (Disabled)'
+                          : 'Disabled'}
+                      </button>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 space-y-2.5">
+                      <div>
+                        <h5 className="text-xs sm:text-sm font-bold text-white">
+                          6. {isUrdu ? 'دعائے رمضان آڈیو اپ لوڈ / تبدیل کریں' : 'Ramadan Dua Audio — Upload / Replace'}
+                        </h5>
+                        <p className="text-[11px] text-emerald-300 truncate mt-0.5">
+                          {settings.ramadanDuaAudioName || 'Abdul Rahman Al-Sudais — Ramadan Dua'}
+                        </p>
+                      </div>
+
+                      <audio
+                        controls
+                        src={settings.ramadanDuaAudioUrl || '/audio/ramadan-dua.mp3'}
+                        className="w-full h-9"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>
+                            {ramadanAudioUploading
+                              ? isUrdu
+                                ? 'اپ لوڈ ہو رہا ہے...'
+                                : 'Uploading...'
+                              : isUrdu
+                              ? 'نئی آڈیو اپ لوڈ کریں'
+                              : 'Upload / Replace Audio'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm"
+                            disabled={ramadanAudioUploading}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              setRamadanAudioUploading(true);
+                              setRamadanAudioMsg(null);
+                              const result = await uploadRamadanDuaAudio(file, authToken);
+                              setRamadanAudioUploading(false);
+                              if (result.success && result.settings) {
+                                setSettings(result.settings);
+                                setBaselineSerialized(JSON.stringify(result.settings));
+                                onSettingsSaved(result.settings);
+                                setRamadanAudioMsg(
+                                  isUrdu
+                                    ? 'نئی دعائے رمضان آڈیو کامیابی سے محفوظ ہو گئی!'
+                                    : 'New Ramadan Dua audio uploaded & activated!'
+                                );
+                              } else {
+                                setRamadanAudioMsg(result.error || 'Upload failed.');
+                              }
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      {ramadanAudioMsg && (
+                        <p className="text-[11px] text-amber-300">{ramadanAudioMsg}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 7. Preview Ramadan Welcome Screen & 8. Reset Ramadan Experience */}
+                  <div className="p-4 rounded-xl bg-stone-950/90 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      id="btn-admin-preview-ramadan-welcome"
+                      onClick={() => {
+                        onPreviewRamadanWelcome?.(
+                          settings.ramadanDuaAudioUrl || '/audio/ramadan-dua.mp3',
+                          settings.ramadanDuaAudioName || 'Abdul Rahman Al-Sudais — Ramadan Dua'
+                        );
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg transition-all"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>7. {isUrdu ? 'استقبالیہ اسکرین کا پیش نظارہ' : 'Preview Ramadan Welcome Screen'}</span>
+                    </button>
+
+                    {confirmResetRamadan ? (
+                      <div className="flex items-center gap-2 bg-rose-950/80 border border-rose-500/50 rounded-xl px-3 py-1.5">
+                        <span className="text-xs text-rose-200 font-semibold">
+                          {isUrdu ? 'تصدیق کریں؟' : 'Confirm reset?'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={ramadanResetBusy}
+                          onClick={async () => {
+                            setRamadanResetBusy(true);
+                            const res = await resetRamadanExperienceOnServer(authToken);
+                            setRamadanResetBusy(false);
+                            setConfirmResetRamadan(false);
+                            if (res.success && res.settings) {
+                              try {
+                                localStorage.removeItem('masjid_ramadan_welcome_dismissed_id');
+                              } catch {}
+                              setSettings(res.settings);
+                              setBaselineSerialized(JSON.stringify(res.settings));
+                              onSettingsSaved(res.settings);
+                              setRamadanAudioMsg(
+                                isUrdu
+                                  ? 'رمضان تجربہ اور اصل آڈیو ڈیفالٹ پر بحال ہو گئے۔'
+                                  : 'Ramadan Experience reset cleanly to defaults.'
+                              );
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs"
+                        >
+                          {ramadanResetBusy ? '...' : isUrdu ? 'ہاں، ری سیٹ' : 'Yes, Reset'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetRamadan(false)}
+                          className="px-2.5 py-1 rounded-lg bg-stone-800 text-stone-300 text-xs"
+                        >
+                          {isUrdu ? 'نہیں' : 'Cancel'}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        id="btn-admin-reset-ramadan-experience"
+                        onClick={() => setConfirmResetRamadan(true)}
+                        className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-rose-950/70 text-stone-200 hover:text-rose-200 border border-stone-700 hover:border-rose-600/60 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>8. {isUrdu ? 'رمضان تجربہ ری سیٹ کریں' : 'Reset Ramadan Experience'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
 
             {/* TAB 1: ALL NAMAZ & JUMMA EDIT FORM */}

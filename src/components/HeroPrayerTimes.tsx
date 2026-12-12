@@ -66,7 +66,6 @@ import {
   getAdjustedRamadanDay,
   RAMADAN_LOCATIONS,
   RAMADAN_DUAS,
-  isDateInRamadan2027,
   RamadanLocationConfig,
 } from '../data/ramadan2027Data';
 import { formatKarachiGregorianDate, getKarachiParts } from '../utils/karachiTime';
@@ -198,8 +197,12 @@ export const HeroPrayerTimes: React.FC<HeroPrayerTimesProps> = ({
   // Calculate formatted times with custom admin settings overrides
   const jamaatTimes = calculateJamaatTimes(prayerData, adminSettings);
 
-  // Ramadan State & Demo controls
-  const isRamadanActive = !!adminSettings?.ramadanDemoMode || isDateInRamadan2027(new Date());
+  // Ramadan State & Demo controls (never auto-declared from estimated provisional date)
+  const isRamadanActive = Boolean(
+    adminSettings?.ramadanModeEnabled ||
+      adminSettings?.ramadanMoonSightingStatus === 'confirmed' ||
+      adminSettings?.ramadanDemoMode
+  );
   const [selectedRoza, setSelectedRoza] = useState<number>(() => adminSettings?.ramadanRozaNo || 1);
   const [selectedLocation, setSelectedLocation] = useState<string>('north_karachi');
   const [sirenPlaying, setSirenPlaying] = useState<'sehri' | 'iftar' | null>(null);

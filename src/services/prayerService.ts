@@ -329,6 +329,14 @@ export const DEFAULT_ADMIN_SETTINGS: AdminPrayerSettings = {
   ramadanIftarTime: '06:45 PM',
   ramadanRozaNo: 1,
   ramadanSirenSound: true,
+  ramadanCountdownEnabled: true,
+  ramadanExpectedDate: '2027-02-08',
+  ramadanModeEnabled: false,
+  ramadanMoonSightingStatus: 'not_confirmed',
+  ramadanWelcomeEnabled: true,
+  ramadanDuaAudioUrl: '/audio/ramadan-dua.mp3',
+  ramadanDuaAudioName: 'Abdul Rahman Al-Sudais — Ramadan Dua',
+  ramadanExperienceId: 'ramadan-1448-default',
   whatsappNumber: '03233469424',
   showAlertBanner: false,
   alertBannerEn: '',
@@ -451,6 +459,14 @@ export function getStoredAdminSettings(): AdminPrayerSettings {
       if (!merged.ramadanIftarTime) merged.ramadanIftarTime = '06:45 PM';
       if (!merged.ramadanRozaNo) merged.ramadanRozaNo = 1;
       if (merged.ramadanSirenSound === undefined) merged.ramadanSirenSound = true;
+      if (merged.ramadanCountdownEnabled === undefined) merged.ramadanCountdownEnabled = true;
+      if (!merged.ramadanExpectedDate) merged.ramadanExpectedDate = '2027-02-08';
+      if (merged.ramadanModeEnabled === undefined) merged.ramadanModeEnabled = false;
+      if (!merged.ramadanMoonSightingStatus) merged.ramadanMoonSightingStatus = 'not_confirmed';
+      if (merged.ramadanWelcomeEnabled === undefined) merged.ramadanWelcomeEnabled = true;
+      if (!merged.ramadanDuaAudioUrl) merged.ramadanDuaAudioUrl = '/audio/ramadan-dua.mp3';
+      if (!merged.ramadanDuaAudioName) merged.ramadanDuaAudioName = 'Abdul Rahman Al-Sudais — Ramadan Dua';
+      if (!merged.ramadanExperienceId) merged.ramadanExperienceId = 'ramadan-1448-default';
       if (!merged.whatsappNumber) merged.whatsappNumber = '03233469424';
 
       // Fill in defaults for video options if missing
@@ -557,6 +573,15 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
             DEFAULT_MEDIA_SETTINGS.darulQuranImage || '/images/madrasah_darul_quran.jpg'
           );
         }
+
+        if (merged.ramadanCountdownEnabled === undefined) merged.ramadanCountdownEnabled = true;
+        if (!merged.ramadanExpectedDate) merged.ramadanExpectedDate = '2027-02-08';
+        if (merged.ramadanModeEnabled === undefined) merged.ramadanModeEnabled = false;
+        if (!merged.ramadanMoonSightingStatus) merged.ramadanMoonSightingStatus = 'not_confirmed';
+        if (merged.ramadanWelcomeEnabled === undefined) merged.ramadanWelcomeEnabled = true;
+        if (!merged.ramadanDuaAudioUrl) merged.ramadanDuaAudioUrl = '/audio/ramadan-dua.mp3';
+        if (!merged.ramadanDuaAudioName) merged.ramadanDuaAudioName = 'Abdul Rahman Al-Sudais — Ramadan Dua';
+        if (!merged.ramadanExperienceId) merged.ramadanExperienceId = 'ramadan-1448-default';
 
         // Cache locally for offline resilience
         try {
@@ -867,21 +892,88 @@ export function getComputedZawalTime(
 }
 
 // Check whether Ramadan Sehri & Iftar should be displayed:
-// Strict user requirement: "These should be displayed only during Ramadan and in Demo Mode."
+// Strictly controlled by official admin Ramadan mode / moon sighting confirmation or explicit Demo Mode.
+// Never automatically declare Ramadan based on estimated/provisional calendar dates.
 export function isRamadanDisplayActive(
-  adminSettings?: AdminPrayerSettings,
-  hijriDate?: { month?: { en?: string; ar?: string } }
+  adminSettings?: AdminPrayerSettings
 ): boolean {
+  if (adminSettings?.ramadanModeEnabled) return true;
+  if (adminSettings?.ramadanMoonSightingStatus === 'confirmed') return true;
   if (adminSettings?.ramadanDemoMode) return true;
-
-  if (hijriDate?.month) {
-    const en = (hijriDate.month.en || '').toLowerCase();
-    const ar = hijriDate.month.ar || '';
-    if (en.includes('ramadan') || ar.includes('رمضان')) {
-      return true;
-    }
-  }
   return false;
+}
+
+export async function uploadRamadanDuaAudio(
+  file: File,
+  authToken?: string | null
+): Promise<{ success: boolean; settings?: AdminPrayerSettings; error?: string; authExpired?: boolean }> {
+  try {
+    const dataBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read audio file'));
+      reader.readAsDataURL(file);
+    });
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
+    const res = await fetch('/api/admin/ramadan-audio', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({
+        filename: file.name,
+        mimeType: file.type,
+        dataBase64,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success && data.settings) {
+      saveAdminSettings(data.settings, null);
+      return { success: true, settings: data.settings };
+    }
+    return {
+      success: false,
+      authExpired: res.status === 401,
+      error: data?.error || 'Could not upload audio file.',
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Network error while uploading audio.' };
+  }
+}
+
+export async function resetRamadanExperienceOnServer(
+  authToken?: string | null
+): Promise<{ success: boolean; settings?: AdminPrayerSettings; error?: string; authExpired?: boolean }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
+    const res = await fetch('/api/admin/ramadan/reset', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success && data.settings) {
+      saveAdminSettings(data.settings, null);
+      return { success: true, settings: data.settings };
+    }
+    return {
+      success: false,
+      authExpired: res.status === 401,
+      error: data?.error || 'Failed to reset Ramadan experience.',
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Network error resetting Ramadan experience.' };
+  }
 }
 
 // Standard Jamaat calculation based on Jamia Masjid Usman-e-Ghani customs and Admin Settings
