@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
   Printer,
@@ -23,7 +23,10 @@ import {
   ExternalLink,
   ShieldCheck,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
+import { toPng } from 'html-to-image';
+import { jsPDF } from 'jspdf';
 import { Language, AdminPrayerSettings } from '../types';
 import { MOSQUE_INFO } from '../data/mockData';
 import {
@@ -34,6 +37,7 @@ import {
   adjustTimeByMinutes,
 } from '../data/ramadan2027Data';
 import { azanAudioEngine } from '../services/azanAudioService';
+import { RamadanA4PrintSheet } from './RamadanA4PrintSheet';
 
 interface RamadanCalendarModalProps {
   isOpen: boolean;
@@ -56,9 +60,45 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
   const [selectedDuaTab, setSelectedDuaTab] = useState<'sehri' | 'iftar' | 'ashra' | 'qadr'>('iftar');
   const [copiedNotification, setCopiedNotification] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
   const [displayMode, setDisplayMode] = useState<'table' | 'cards'>('table');
+  const printSheetRef = useRef<HTMLDivElement | null>(null);
 
   const isUrdu = language === 'ur';
+
+  // Ensure Arabic & Urdu fonts finish loading before enabling Print / PDF export
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const safetyTimer = window.setTimeout(() => {
+      if (!cancelled) setFontsReady(true);
+    }, 3500);
+
+    const loadAllFonts = async () => {
+      try {
+        if (typeof document !== 'undefined' && document.fonts) {
+          await Promise.allSettled([
+            document.fonts.ready,
+            document.fonts.load('700 14px "Amiri"'),
+            document.fonts.load('400 12px "Noto Nastaliq Urdu"'),
+          ]);
+        }
+      } finally {
+        if (!cancelled) {
+          window.clearTimeout(safetyTimer);
+          setFontsReady(true);
+        }
+      }
+    };
+
+    loadAllFonts();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+    };
+  }, [isOpen]);
 
   // Get active location config
   const activeLocation = useMemo(() => {
@@ -230,7 +270,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
     .footer { margin-top: 15px; text-align: center; font-size: 11px; color: #4b5563; border-top: 1px solid #e5e7eb; padding-top: 10px; }
     @media print {
       body { margin: 5mm; }
-      @page { size: A4 landscape; margin: 8mm; }
+      @page { size: A4 portrait; margin: 8mm; }
     }
   </style>
 </head>
@@ -357,18 +397,126 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
     );
   };
 
-  // 4. Save as PDF / High Quality Print
-  const handlePrint = () => {
+  // 4A. High-Quality 1-Page A4 Portrait Print
+  const handlePrint = async () => {
+    setPdfError(null);
+    if (typeof document !== 'undefined' && document.fonts) {
+      try {
+        await document.fonts.ready;
+      } catch {
+        // Proceed with fallback font rendering if font check fails offline
+      }
+    }
+
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+
     document.body.classList.add('printing-ramadan-calendar');
-    window.print();
-    const handleAfterPrint = () => {
+    const cleanup = () => {
       document.body.classList.remove('printing-ramadan-calendar');
-      window.removeEventListener('afterprint', handleAfterPrint);
+      window.removeEventListener('afterprint', cleanup);
     };
-    window.addEventListener('afterprint', handleAfterPrint);
-    setTimeout(() => {
-      document.body.classList.remove('printing-ramadan-calendar');
-    }, 2000);
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    window.setTimeout(cleanup, 3000);
+  };
+
+  // 4B. Direct High-DPI Single-Page A4 Portrait PDF Download
+  const handleDownloadPDF = async () => {
+    if (isGeneratingPdf) return;
+    const sheetEl = printSheetRef.current;
+    if (!sheetEl) {
+      setPdfError(
+        isUrdu
+          ? 'کیلنڈر شیٹ ابھی تیار نہیں ہے، براہ کرم دوبارہ کوشش کریں۔'
+          : 'Calendar print sheet is not ready yet. Please try again.'
+      );
+      return;
+    }
+
+    setPdfError(null);
+    setIsGeneratingPdf(true);
+
+    try {
+      if (typeof document !== 'undefined' && document.fonts) {
+        await Promise.allSettled([
+          document.fonts.ready,
+          document.fonts.load('700 14px "Amiri"'),
+          document.fonts.load('400 12px "Noto Nastaliq Urdu"'),
+        ]);
+      }
+
+      // Let browser finish laying out offscreen A4 sheet with loaded Arabic/Urdu fonts
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+
+      const width = sheetEl.scrollWidth || sheetEl.offsetWidth;
+      const height = sheetEl.scrollHeight || sheetEl.offsetHeight;
+
+      let imgDataUrl: string;
+      try {
+        imgDataUrl = await toPng(sheetEl, {
+          pixelRatio: 3,
+          cacheBust: false,
+          backgroundColor: '#02120c',
+          width,
+          height,
+        });
+      } catch {
+        // Fallback if remote font stylesheet read is blocked offline
+        imgDataUrl = await toPng(sheetEl, {
+          pixelRatio: 3,
+          cacheBust: false,
+          backgroundColor: '#02120c',
+          width,
+          height,
+          skipFonts: true,
+        });
+      }
+
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+      });
+
+      const pageWidthMm = 210;
+      const pageHeightMm = 297;
+      const marginMm = 8;
+      const maxWidthMm = pageWidthMm - marginMm * 2; // 194mm
+      const maxHeightMm = pageHeightMm - marginMm * 2; // 281mm
+
+      const aspectRatio = height / width;
+      let renderWidthMm = maxWidthMm;
+      let renderHeightMm = renderWidthMm * aspectRatio;
+
+      if (renderHeightMm > maxHeightMm) {
+        renderHeightMm = maxHeightMm;
+        renderWidthMm = renderHeightMm / aspectRatio;
+      }
+
+      const offsetX = (pageWidthMm - renderWidthMm) / 2;
+      const offsetY = marginMm;
+
+      pdf.addImage(imgDataUrl, 'PNG', offsetX, offsetY, renderWidthMm, renderHeightMm, undefined, 'FAST');
+
+      const filename = 'Taqweem_Ramadan_1448_Jamia_Masjid_Usman_Ghani.pdf';
+      pdf.save(filename);
+      setDownloadNotice(filename);
+      window.setTimeout(() => setDownloadNotice(null), 4000);
+    } catch (err) {
+      console.error('Failed to generate Ramadan Calendar PDF:', err);
+      setPdfError(
+        isUrdu
+          ? 'پی ڈی ایف بنانے میں مسئلہ پیش آیا۔ براہ کرم پرنٹ کیلنڈر بٹن استعمال کریں۔'
+          : 'Could not generate PDF file. Please try again or use Print Calendar.'
+      );
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   // 5. Share via WhatsApp or Clipboard
@@ -463,20 +611,6 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
           </div>
         </div>
 
-        {/* PRINTABLE HEADER FOR PHYSICAL PRINTING / PDF SAVE ONLY */}
-        <div className="hidden print-only p-4 text-center border-b border-black mb-4">
-          <div className="text-sm font-bold text-emerald-800">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-          <h2 className="text-xl font-extrabold text-stone-900">
-            تقویمِ رمضان المبارک 1448ھ / 2027ء - مکمل ۳۰ یومیہ اوقاتِ نماز
-          </h2>
-          <p className="text-xs text-stone-700">
-            <strong>جامع مسجد عثمانِ غنی (رضی اللہ عنہ)</strong> - ST-11، سیکٹر 5-اے/1، نارتھ کراچی • رابطہ: 03233469424
-          </p>
-          <p className="text-[10px] text-stone-600">
-            مستند حنفی اوقات بمطابق جامعہ علوم اسلامیہ علامہ بنوری ٹاؤن و دارالعلوم کراچی • تراویح: 20 رکعات ختم قرآن رات 08:00 بجے
-          </p>
-        </div>
-
         {/* DEDICATED DOWNLOAD HUB BAR */}
         <div className="px-4 py-3 bg-gradient-to-r from-amber-950/90 via-stone-900 to-emerald-950/90 border-b border-amber-600/40 flex items-center justify-between gap-3 flex-wrap no-print">
           <div className="flex items-center gap-2">
@@ -485,29 +619,57 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
             </div>
             <div>
               <span className="text-xs font-bold text-amber-300 block">
-                {isUrdu ? 'ڈاؤن لوڈ سنٹر (مختلف فارمیٹس میں ڈاؤن لوڈ کریں):' : 'Download Timetable Hub (All Formats):'}
+                {isUrdu ? 'ڈاؤن لوڈ سنٹر (مکمل ۳۰ دن ایک A4 صفحہ پر):' : 'Download Timetable Hub (1-Page A4 Format):'}
               </span>
               <span className="text-[11px] text-stone-400">
-                {isUrdu ? 'پی ڈی ایف، پرنٹ، ایکسل شیٹ (CSV)، اور مکمل آف لائن فائل' : 'Save as PDF, Print, Excel (CSV), or Offline File'}
+                {isUrdu ? 'پی ڈی ایف ڈاؤن لوڈ، پرنٹ کیلنڈر، ایکسل شیٹ (CSV)، اور آف لائن فائل' : 'Download A4 PDF, Print Calendar, Excel (CSV), or Offline File'}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-            {/* Button: PDF / Print */}
+            {/* Button: Direct A4 PDF Download */}
+            <button
+              onClick={handleDownloadPDF}
+              disabled={!fontsReady || isGeneratingPdf}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-wait text-stone-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-md shadow-amber-950/70 ring-1 ring-amber-300"
+              title="Download Single-Page A4 Portrait PDF"
+            >
+              {isGeneratingPdf || !fontsReady ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>
+                {!fontsReady
+                  ? isUrdu
+                    ? 'فونٹس لوڈ ہو رہے ہیں...'
+                    : 'Loading fonts...'
+                  : isGeneratingPdf
+                  ? isUrdu
+                    ? 'پی ڈی ایف بن رہی ہے...'
+                    : 'Generating PDF...'
+                  : isUrdu
+                  ? 'ڈاؤن لوڈ پی ڈی ایف'
+                  : 'Download PDF'}
+              </span>
+            </button>
+
+            {/* Button: A4 Portrait Print Calendar */}
             <button
               onClick={handlePrint}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-md shadow-emerald-950 ring-1 ring-emerald-400"
-              title="Print or Save as PDF"
+              disabled={!fontsReady || isGeneratingPdf}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-950 ring-1 ring-emerald-400"
+              title="Print Complete 1-Page A4 Calendar"
             >
               <Printer className="w-4 h-4" />
-              <span>{isUrdu ? 'پی ڈی ایف / پرنٹ' : 'PDF / Print'}</span>
+              <span>{isUrdu ? 'پرنٹ کیلنڈر' : 'Print Calendar'}</span>
             </button>
 
             {/* Button: Excel CSV */}
             <button
               onClick={handleDownloadCSV}
-              className="px-3.5 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-500 text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"
+              className="px-3.5 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-500 text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
               title="Download CSV spreadsheet for Excel & Google Sheets"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
@@ -517,7 +679,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
             {/* Button: Standalone HTML */}
             <button
               onClick={handleDownloadHTML}
-              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
               title="Download Standalone Printable HTML Webpage"
             >
               <Download className="w-3.5 h-3.5 text-amber-400" />
@@ -527,7 +689,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
             {/* Button: Formatted Plain Text */}
             <button
               onClick={handleDownloadText}
-              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors col-span-2 sm:col-span-1"
               title="Download formatted text file"
             >
               <FileText className="w-3.5 h-3.5 text-sky-400" />
@@ -536,7 +698,16 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
           </div>
         </div>
 
-        {/* NOTIFICATION TOAST WHEN DOWNLOAD OCCURS */}
+        {/* NOTIFICATION TOASTS FOR PDF GENERATION / DOWNLOAD */}
+        {pdfError && (
+          <div className="px-4 py-2 bg-rose-950/90 text-rose-100 text-xs font-semibold flex items-center justify-between border-b border-rose-500/60 no-print">
+            <span className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{pdfError}</span>
+            </span>
+          </div>
+        )}
+
         {downloadNotice && (
           <div className="px-4 py-2 bg-emerald-900/90 text-white text-xs font-semibold flex items-center justify-between border-b border-emerald-500 animate-in fade-in no-print">
             <span className="flex items-center gap-2">
@@ -831,7 +1002,7 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
                 {isUrdu ? 'عصر جماعت (حنفی)' : 'Asr Jamaat'}
               </span>
               <span className="font-bold text-amber-300 font-mono text-sm">
-                {adminSettings?.asrJamaat || '04:30 PM'}
+                {adminSettings?.asrJamaat || '04:45 PM'}
               </span>
             </div>
 
@@ -1272,13 +1443,34 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 no-print">
+            <div className="flex items-center gap-2 flex-wrap no-print">
+              <button
+                onClick={handleDownloadPDF}
+                disabled={!fontsReady || isGeneratingPdf}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-stone-950 font-extrabold transition-all shadow-md flex items-center gap-2 text-xs"
+              >
+                {isGeneratingPdf || !fontsReady ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>
+                  {isGeneratingPdf
+                    ? isUrdu
+                      ? 'پی ڈی ایف بن رہی ہے...'
+                      : 'Generating PDF...'
+                    : isUrdu
+                    ? 'ڈاؤن لوڈ پی ڈی ایف'
+                    : 'Download PDF'}
+                </span>
+              </button>
               <button
                 onClick={handlePrint}
-                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold transition-all shadow-md flex items-center gap-2 text-xs"
+                disabled={!fontsReady || isGeneratingPdf}
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white font-bold transition-all shadow-md flex items-center gap-2 text-xs"
               >
                 <Printer className="w-4 h-4" />
-                <span>{isUrdu ? 'پی ڈی ایف / پرنٹ' : 'Print / Save PDF'}</span>
+                <span>{isUrdu ? 'پرنٹ کیلنڈر' : 'Print Calendar'}</span>
               </button>
             </div>
           </div>
@@ -1315,6 +1507,15 @@ export const RamadanCalendarModal: React.FC<RamadanCalendarModalProps> = ({
         </div>
 
       </div>
+
+      {/* Dedicated Single-Page A4 Portrait Portal Sheet for Print & High-DPI PDF */}
+      <RamadanA4PrintSheet
+        sheetRef={printSheetRef}
+        language={language}
+        days={processedCalendar}
+        locationLabel={isUrdu ? activeLocation.nameUr : activeLocation.nameEn}
+        adminSettings={adminSettings}
+      />
     </div>
   );
 };

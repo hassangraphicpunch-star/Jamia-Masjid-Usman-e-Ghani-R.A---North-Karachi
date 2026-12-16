@@ -1228,30 +1228,96 @@ p, h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* On-screen: Keep dedicated Ramadan A4 capture portal offscreen but laid out for crisp PDF rendering */
+.ramadan-calendar-print-portal {
+  position: fixed;
+  left: -14000px;
+  top: 0;
+  width: 194mm;
+  pointer-events: none;
+  z-index: -1;
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
   .no-print {
     display: none !important;
   }
+
   .print-only {
     display: block !important;
   }
+
+  html,
   body {
-    background: white !important;
-    color: black !important;
+    width: auto;
+    height: auto;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  /* When printing from Ramadan Calendar or Monthly Timetable Modal */
-  body.printing-ramadan-calendar *,
+  /* When printing Ramadan Calendar: hide the entire app shell and render ONLY the 1-page A4 Portrait sheet */
+  body.printing-ramadan-calendar {
+    width: 194mm !important;
+    height: auto !important;
+    max-height: 280mm !important;
+    overflow: hidden !important;
+  }
+
+  body.printing-ramadan-calendar > *:not(.ramadan-calendar-print-portal) {
+    display: none !important;
+  }
+
+  body.printing-ramadan-calendar .ramadan-calendar-print-portal {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    display: block !important;
+    width: 194mm !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    z-index: auto !important;
+  }
+
+  body.printing-ramadan-calendar .ramadan-calendar-print {
+    display: block !important;
+    width: 194mm !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.printing-ramadan-calendar .ramadan-calendar-print table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+  }
+
+  body.printing-ramadan-calendar .ramadan-calendar-print tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Keep Monthly Timetable printing functional */
   body.printing-monthly-timetable * {
     visibility: hidden;
   }
-  body.printing-ramadan-calendar #ramadan-printable-area,
-  body.printing-ramadan-calendar #ramadan-printable-area *,
   body.printing-monthly-timetable #monthly-printable-area,
   body.printing-monthly-timetable #monthly-printable-area * {
     visibility: visible;
   }
-  body.printing-ramadan-calendar #ramadan-printable-area,
   body.printing-monthly-timetable #monthly-printable-area {
     position: absolute;
     left: 0;
@@ -1265,15 +1331,12 @@ p, h1, h2, h3, h4, h5, h6 {
     box-shadow: none !important;
   }
 
-  body.printing-ramadan-calendar table,
   body.printing-monthly-timetable table {
     width: 100% !important;
     border-collapse: collapse !important;
     font-size: 9px !important;
   }
 
-  body.printing-ramadan-calendar th,
-  body.printing-ramadan-calendar td,
   body.printing-monthly-timetable th,
   body.printing-monthly-timetable td {
     border: 1px solid #444 !important;
@@ -1283,15 +1346,9 @@ p, h1, h2, h3, h4, h5, h6 {
     text-align: center !important;
   }
 
-  body.printing-ramadan-calendar th,
   body.printing-monthly-timetable th {
     background-color: #f2f2f2 !important;
     font-weight: bold !important;
-  }
-
-  @page {
-    size: A4 landscape;
-    margin: 8mm;
   }
 }
 

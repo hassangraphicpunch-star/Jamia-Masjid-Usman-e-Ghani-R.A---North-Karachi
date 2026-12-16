@@ -305,9 +305,9 @@ export const DEFAULT_MEDIA_SETTINGS: MosqueMediaSettings = {
 };
 
 export const DEFAULT_ADMIN_SETTINGS: AdminPrayerSettings = {
-  fajrJamaat: '06:35 AM',
+  fajrJamaat: '06:40 AM',
   dhuhrJamaat: '01:30 PM',
-  asrJamaat: '04:30 PM',
+  asrJamaat: '04:45 PM',
   maghribJamaat: '+5 mins after Azan',
   ishaJamaat: '07:45 PM',
   hijriDateAdjustment: 0,
@@ -442,9 +442,9 @@ export function getStoredAdminSettings(): AdminPrayerSettings {
       if (!merged.jummaKhateebUr) merged.jummaKhateebUr = 'حضرت مولانا یونس منصوری صاحب (خطیب جامع مسجد)';
 
       // Migrate legacy standard prayer timings to new configured defaults
-      if (!merged.fajrJamaat || merged.fajrJamaat === '06:30 AM' || merged.fajrJamaat === '06:25 AM' || merged.fajrJamaat === '06:20 AM' || merged.fajrJamaat === '06:15 AM' || merged.fajrJamaat === '06:10 AM' || merged.fajrJamaat === '06:05 AM' || merged.fajrJamaat === '06:00 AM' || merged.fajrJamaat === '05:55 AM' || merged.fajrJamaat === '05:40 AM' || merged.fajrJamaat === '05:45 AM' || merged.fajrJamaat === '05:50 AM' || merged.fajrJamaat === '05:00 AM') merged.fajrJamaat = '06:35 AM';
+      if (!merged.fajrJamaat || merged.fajrJamaat === '06:35 AM' || merged.fajrJamaat === '6:35 AM' || merged.fajrJamaat === '06:30 AM' || merged.fajrJamaat === '06:25 AM' || merged.fajrJamaat === '06:20 AM' || merged.fajrJamaat === '06:15 AM' || merged.fajrJamaat === '06:10 AM' || merged.fajrJamaat === '06:05 AM' || merged.fajrJamaat === '06:00 AM' || merged.fajrJamaat === '05:55 AM' || merged.fajrJamaat === '05:40 AM' || merged.fajrJamaat === '05:45 AM' || merged.fajrJamaat === '05:50 AM' || merged.fajrJamaat === '05:00 AM') merged.fajrJamaat = '06:40 AM';
       if (!merged.dhuhrJamaat) merged.dhuhrJamaat = '01:30 PM';
-      if (!merged.asrJamaat || merged.asrJamaat === '04:45 PM' || merged.asrJamaat === '05:00 PM' || merged.asrJamaat === '05:15 PM' || merged.asrJamaat === '05:30 PM') merged.asrJamaat = '04:30 PM';
+      if (!merged.asrJamaat || merged.asrJamaat === '04:30 PM' || merged.asrJamaat === '4:30 PM' || merged.asrJamaat === '05:00 PM' || merged.asrJamaat === '05:15 PM' || merged.asrJamaat === '05:30 PM') merged.asrJamaat = '04:45 PM';
       if (merged.hijriDateAdjustment === undefined) merged.hijriDateAdjustment = 0;
       if (!merged.maghribJamaat) merged.maghribJamaat = '+5 mins after Azan';
       if (!merged.ishaJamaat || merged.ishaJamaat === '08:00 PM' || merged.ishaJamaat === '08:45 PM' || merged.ishaJamaat === '08:30 PM' || merged.ishaJamaat === '08:15 PM') merged.ishaJamaat = '07:45 PM';
@@ -544,12 +544,12 @@ export async function fetchPublishedAdminSettings(): Promise<AdminPrayerSettings
           },
         };
 
-        if (!merged.fajrJamaat || merged.fajrJamaat === '06:30 AM' || merged.fajrJamaat === '06:25 AM' || merged.fajrJamaat === '06:20 AM' || merged.fajrJamaat === '06:15 AM' || merged.fajrJamaat === '06:10 AM' || merged.fajrJamaat === '06:05 AM' || merged.fajrJamaat === '06:00 AM' || merged.fajrJamaat === '05:55 AM' || merged.fajrJamaat === '05:45 AM' || merged.fajrJamaat === '05:40 AM' || merged.fajrJamaat === '05:50 AM') {
-          merged.fajrJamaat = '06:35 AM';
+        if (!merged.fajrJamaat || merged.fajrJamaat === '06:35 AM' || merged.fajrJamaat === '6:35 AM' || merged.fajrJamaat === '06:30 AM' || merged.fajrJamaat === '06:25 AM' || merged.fajrJamaat === '06:20 AM' || merged.fajrJamaat === '06:15 AM' || merged.fajrJamaat === '06:10 AM' || merged.fajrJamaat === '06:05 AM' || merged.fajrJamaat === '06:00 AM' || merged.fajrJamaat === '05:55 AM' || merged.fajrJamaat === '05:45 AM' || merged.fajrJamaat === '05:40 AM' || merged.fajrJamaat === '05:50 AM') {
+          merged.fajrJamaat = '06:40 AM';
         }
 
-        if (!merged.asrJamaat || merged.asrJamaat === '04:45 PM' || merged.asrJamaat === '05:00 PM' || merged.asrJamaat === '05:15 PM' || merged.asrJamaat === '05:30 PM') {
-          merged.asrJamaat = '04:30 PM';
+        if (!merged.asrJamaat || merged.asrJamaat === '04:30 PM' || merged.asrJamaat === '4:30 PM' || merged.asrJamaat === '05:00 PM' || merged.asrJamaat === '05:15 PM' || merged.asrJamaat === '05:30 PM') {
+          merged.asrJamaat = '04:45 PM';
         }
         if (merged.hijriDateAdjustment === undefined) {
           merged.hijriDateAdjustment = 0;
@@ -996,7 +996,7 @@ export function calculateJamaatTimes(
     const mins = parseInt(fajrJamaat.replace(/[^0-9]/g, ''), 10) || 30;
     fajrJamaat = getOffsetTime(athanTimes.fajr, mins);
   } else if (!fajrJamaat) {
-    fajrJamaat = '06:35 AM';
+    fajrJamaat = '06:40 AM';
   }
 
   // Helper for dynamic or fixed Ishraq
@@ -1042,7 +1042,7 @@ export function calculateJamaatTimes(
   );
 
   return {
-    fajr: fajrJamaat || '06:35 AM',
+    fajr: fajrJamaat || '06:40 AM',
     sunrise: formatTo12Hour(athanTimes.sunrise),
     ishraq: ishraqTime,
     chasht: chashtTime,
@@ -1050,7 +1050,7 @@ export function calculateJamaatTimes(
     nisfUnNaharShari: zawalCalc.nisfUnNaharShari12h,
     isZawalAutoCalculated: zawalCalc.isAutoCalculated,
     dhuhr: settings.dhuhrJamaat || '01:30 PM',
-    asr: settings.asrJamaat || '04:30 PM',
+    asr: settings.asrJamaat || '04:45 PM',
     maghrib: maghribJamaat,
     isha: settings.ishaJamaat || '07:45 PM',
     jumma: settings.jummaJamaat || '01:50 PM',

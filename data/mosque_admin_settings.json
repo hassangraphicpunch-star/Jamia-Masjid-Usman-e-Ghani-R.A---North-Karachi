@@ -1,7 +1,7 @@
 {
-  "fajrJamaat": "06:35 AM",
+  "fajrJamaat": "06:40 AM",
   "dhuhrJamaat": "01:30 PM",
-  "asrJamaat": "04:30 PM",
+  "asrJamaat": "04:45 PM",
   "maghribJamaat": "+5 mins after Azan",
   "ishaJamaat": "07:45 PM",
   "hijriDateAdjustment": 0,
@@ -36,6 +36,6 @@
   "autoPlayAzan": true,
   "azanVolume": 0.85,
   "iqamahAlertSound": true,
-  "lastSavedTimestamp": "2026-10-16T18:00:00.000Z",
+  "lastSavedTimestamp": "2026-12-16T17:26:00.000Z",
   "lastPublishedBy": "Masjid Administration Portal"
 }

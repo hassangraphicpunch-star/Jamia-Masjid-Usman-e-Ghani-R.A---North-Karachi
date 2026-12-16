@@ -144,9 +144,9 @@ const DEFAULT_DONATION_OFFICE_SETTINGS = {
 
 // Default initial settings if file does not exist
 const DEFAULT_INITIAL_SETTINGS = {
-  fajrJamaat: '06:35 AM',
+  fajrJamaat: '06:40 AM',
   dhuhrJamaat: '01:30 PM',
-  asrJamaat: '04:30 PM',
+  asrJamaat: '04:45 PM',
   maghribJamaat: '+5 mins after Azan',
   ishaJamaat: '07:45 PM',
   hijriDateAdjustment: 0,
@@ -204,7 +204,9 @@ function readPublishedSettings() {
       }
       if (
         parsed &&
-        (parsed.fajrJamaat === '06:30 AM' ||
+        (parsed.fajrJamaat === '06:35 AM' ||
+          parsed.fajrJamaat === '6:35 AM' ||
+          parsed.fajrJamaat === '06:30 AM' ||
           parsed.fajrJamaat === '06:25 AM' ||
           parsed.fajrJamaat === '06:20 AM' ||
           parsed.fajrJamaat === '06:15 AM' ||
@@ -217,16 +219,17 @@ function readPublishedSettings() {
           parsed.fajrJamaat === '05:50 AM' ||
           parsed.fajrJamaat === '05:00 AM')
       ) {
-        parsed.fajrJamaat = '06:35 AM';
+        parsed.fajrJamaat = '06:40 AM';
       }
       if (
         parsed &&
-        (parsed.asrJamaat === '04:45 PM' ||
+        (parsed.asrJamaat === '04:30 PM' ||
+          parsed.asrJamaat === '4:30 PM' ||
           parsed.asrJamaat === '05:00 PM' ||
           parsed.asrJamaat === '05:15 PM' ||
           parsed.asrJamaat === '05:30 PM')
       ) {
-        parsed.asrJamaat = '04:30 PM';
+        parsed.asrJamaat = '04:45 PM';
       }
       if (parsed && parsed.hijriDateAdjustment === undefined) {
         parsed.hijriDateAdjustment = 0;
